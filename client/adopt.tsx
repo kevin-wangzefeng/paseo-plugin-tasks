@@ -17,6 +17,7 @@ import {
   updateTaskRpc,
 } from "../shared/contract";
 import { formatRelativeTime } from "./badges";
+import { useT } from "./i18n";
 import { MenuButton } from "./menu";
 
 // The composer popover renders outside the plugin's RPC provider, so the
@@ -71,6 +72,7 @@ export function AdoptPicker({
   onAdopted: (task: Task) => void;
   onOpenTask?: (task: Task) => void;
 }) {
+  const { t } = useT();
   const [title, setTitle] = useState(agentTitle);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export function AdoptPicker({
     <View style={{ gap: 8, padding: 12, minWidth: 280 }}>
       {attached.length > 0 ? (
         <View style={{ gap: 4 }}>
-          <Text style={sectionLabel}>Attached</Text>
+          <Text style={sectionLabel}>{t("adopt.attachedHeading")}</Text>
           {attached.map((task) => (
             <TaskRow
               key={task.id}
@@ -168,9 +170,9 @@ export function AdoptPicker({
       <TextInput
         value={title}
         onChangeText={setTitle}
-        placeholder="Task title"
+        placeholder={t("adopt.taskTitlePlaceholder")}
         placeholderTextColor={theme.colors.foregroundMuted}
-        accessibilityLabel="Task title"
+        accessibilityLabel={t("adopt.taskTitlePlaceholder")}
         style={input}
       />
       {projects.length > 1 ? (
@@ -228,17 +230,17 @@ export function AdoptPicker({
             fontWeight: "700",
           }}
         >
-          Create and attach
+          {t("adopt.createAndAttach")}
         </Text>
       </Pressable>
 
-      <Text style={[sectionLabel, { marginTop: 4 }]}>Attach to</Text>
+      <Text style={[sectionLabel, { marginTop: 4 }]}>{t("adopt.attachToHeading")}</Text>
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder="Search tasks"
+        placeholder={t("adopt.searchTasksPlaceholder")}
         placeholderTextColor={theme.colors.foregroundMuted}
-        accessibilityLabel="Search tasks"
+        accessibilityLabel={t("adopt.searchTasksPlaceholder")}
         style={input}
       />
       <View style={{ gap: 2 }}>
@@ -279,6 +281,7 @@ export function SuggestionPopover({
   onDone: () => void;
   onOpenTask: () => void;
 }) {
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -331,7 +334,7 @@ export function SuggestionPopover({
           style={button(true)}
         >
           <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "700" }}>
-            {unsorted ? "Choose project" : "Accept"}
+            {unsorted ? t("adopt.chooseProject") : t("common.accept")}
           </Text>
         </Pressable>
         <Pressable
@@ -341,7 +344,7 @@ export function SuggestionPopover({
           style={button(false)}
         >
           <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>
-            Dismiss
+            {t("common.dismiss")}
           </Text>
         </Pressable>
       </View>
@@ -412,6 +415,7 @@ export function SessionInbox({
   onChanged: () => void;
   openAgent?: (input: { readonly agentId: string }) => void;
 }) {
+  const { t: tr } = useT();
   const toast = useToast();
   const query = useQuery({
     queryKey: ["tasks", "unattachedThreads", project.id],
@@ -428,7 +432,7 @@ export function SessionInbox({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Expand sessions without a task, ${threads.length}`}
+        accessibilityLabel={tr("adopt.expandSessions", { count: threads.length })}
         onPress={() => setExpanded(true)}
         style={{
           width: 40,
@@ -465,7 +469,7 @@ export function SessionInbox({
               fontWeight: "700",
             }}
           >
-            Sessions without a task
+            {tr("adopt.sessionsWithoutTask")}
           </Text>
         </View>
       </Pressable>
@@ -514,14 +518,14 @@ export function SessionInbox({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Collapse sessions without a task"
+        accessibilityLabel={tr("adopt.collapseSessions")}
         onPress={() => setExpanded(false)}
         style={{ flexDirection: "row", gap: 6, paddingHorizontal: 4 }}
       >
         <Text
           style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "700" }}
         >
-          Sessions without a task
+          {tr("adopt.sessionsWithoutTask")}
         </Text>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
           {threads.length}
@@ -551,7 +555,7 @@ export function SessionInbox({
                 {t.title}
               </Text>
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-                {t.provider} · {t.status} · {formatRelativeTime(t.updatedAt)}
+                {t.provider} · {t.status} · {formatRelativeTime(t.updatedAt, tr)}
               </Text>
             </Pressable>
             <View style={{ flexDirection: "row", gap: 6 }}>
@@ -559,15 +563,19 @@ export function SessionInbox({
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() =>
-                  run(async () => `Created ${(await adopt(t)).key}`)
+                  run(async () =>
+                    tr("adopt.createdKey", { key: (await adopt(t)).key }),
+                  )
                 }
                 style={action}
               >
-                <Text style={actionText}>New task</Text>
+                <Text style={actionText}>{tr("adopt.newTask")}</Text>
               </Pressable>
               {openTasks.length > 0 ? (
                 <MenuButton
-                  accessibilityLabel={`Attach ${t.title} to a task`}
+                  accessibilityLabel={tr("adopt.attachToTaskA11y", {
+                    title: t.title,
+                  })}
                   style={action}
                   items={() =>
                     openTasks.slice(0, 12).map((task) => ({
@@ -576,12 +584,12 @@ export function SessionInbox({
                       onSelect: () =>
                         void run(async () => {
                           await attachSession(t.id, task);
-                          return `Attached to ${task.key}`;
+                          return tr("adopt.attachedToKey", { key: task.key });
                         }),
                     }))
                   }
                 >
-                  <Text style={actionText}>Attach…</Text>
+                  <Text style={actionText}>{tr("adopt.attachEllipsis")}</Text>
                 </MenuButton>
               ) : null}
             </View>
@@ -595,12 +603,12 @@ export function SessionInbox({
           onPress={() =>
             run(async () => {
               for (const t of threads) await adopt(t);
-              return `Created ${threads.length} tasks`;
+              return tr("adopt.createdCountTasks", { count: threads.length });
             })
           }
           style={[action, { alignItems: "center" }]}
         >
-          <Text style={actionText}>Create a task for each</Text>
+          <Text style={actionText}>{tr("adopt.createTaskForEach")}</Text>
         </Pressable>
       ) : null}
     </View>

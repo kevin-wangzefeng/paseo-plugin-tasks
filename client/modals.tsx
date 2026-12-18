@@ -12,9 +12,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
   PRESET_PERMISSION_MODES,
-  PRIORITY_LABELS,
   PROJECT_COLORS,
-  STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_STATUSES,
   type PresetEnvironmentKind,
@@ -43,12 +41,21 @@ import {
   type Project,
 } from "../shared/contract";
 import { LabelPill, ProjectDot } from "./badges";
+import {
+  checkInLabel,
+  colorLabel,
+  permissionModeLabel,
+  priorityLabel,
+  reasoningLabel,
+  statusLabel,
+  useT,
+} from "./i18n";
 
-const CHECK_IN_OPTIONS = [
-  [null, "Off"],
-  ["0 * * * *", "Every hour"],
-  ["0 9 * * 1-5", "Weekdays at 9:00"],
-  ["0 9 * * *", "Every day at 9:00"],
+const CHECK_IN_CRONS = [
+  null,
+  "0 * * * *",
+  "0 9 * * 1-5",
+  "0 9 * * *",
 ] as const;
 
 export function NewTaskModal({
@@ -66,6 +73,7 @@ export function NewTaskModal({
   theme: PluginTheme;
   onCreated?: (taskKey: string) => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const toast = useToast();
   const listProjects = useRpc(listProjectsRpc);
@@ -109,11 +117,11 @@ export function NewTaskModal({
 
   async function handleCreate() {
     if (!projectId) {
-      toast.error("Create a project first");
+      toast.error(t("modals.createProjectFirst"));
       return;
     }
     if (!title.trim()) {
-      toast.error("Task title is required");
+      toast.error(t("modals.taskTitleRequired"));
       return;
     }
     setSubmitting(true);
@@ -136,7 +144,9 @@ export function NewTaskModal({
       setDueDate("");
       setSelectedLabelIds([]);
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      toast.show(`Created ${res.task.key}`, { variant: "success" });
+      toast.show(t("adopt.createdKey", { key: res.task.key }), {
+        variant: "success",
+      });
       onOpenChange(false);
       onCreated?.(res.task.key);
     } catch (error) {
@@ -148,7 +158,7 @@ export function NewTaskModal({
 
   return (
     <Modal
-      title="New Task"
+      title={t("modals.newTaskTitle")}
       icon={<Icon name="Plus" size={18} color={theme.colors.foreground} />}
       open={open}
       onOpenChange={onOpenChange}
@@ -163,7 +173,7 @@ export function NewTaskModal({
                 fontWeight: "600",
               }}
             >
-              PROJECT
+              {t("modals.fieldProject")}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {projects.map((p) => {
@@ -214,12 +224,12 @@ export function NewTaskModal({
                 fontWeight: "600",
               }}
             >
-              TITLE
+              {t("modals.fieldTitle")}
             </Text>
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="What needs to be done?"
+              placeholder={t("modals.whatNeedsToBeDone")}
               placeholderTextColor={theme.colors.foregroundMuted}
               style={{
                 paddingHorizontal: 12,
@@ -240,13 +250,13 @@ export function NewTaskModal({
                 fontWeight: "600",
               }}
             >
-              DESCRIPTION
+              {t("modals.fieldDescription")}
             </Text>
             <TextInput
               value={description}
               onChangeText={setDescription}
               multiline
-              placeholder="Markdown context, acceptance criteria, or notes…"
+              placeholder={t("modals.descriptionPlaceholder")}
               placeholderTextColor={theme.colors.foregroundMuted}
               style={{
                 minHeight: 84,
@@ -269,7 +279,7 @@ export function NewTaskModal({
                 fontWeight: "600",
               }}
             >
-              STATUS
+              {t("modals.fieldStatus")}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {TASK_STATUSES.map((s) => {
@@ -297,7 +307,7 @@ export function NewTaskModal({
                         fontWeight: active ? "700" : "500",
                       }}
                     >
-                      {STATUS_LABELS[s]}
+                      {statusLabel(t, s)}
                     </Text>
                   </Pressable>
                 );
@@ -313,7 +323,7 @@ export function NewTaskModal({
                 fontWeight: "600",
               }}
             >
-              PRIORITY
+              {t("modals.fieldPriority")}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {TASK_PRIORITIES.map((p) => {
@@ -341,7 +351,7 @@ export function NewTaskModal({
                         fontWeight: active ? "700" : "500",
                       }}
                     >
-                      {PRIORITY_LABELS[p]}
+                      {priorityLabel(t, p)}
                     </Text>
                   </Pressable>
                 );
@@ -358,7 +368,7 @@ export function NewTaskModal({
                   fontWeight: "600",
                 }}
               >
-                LABELS
+                {t("modals.fieldLabels")}
               </Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                 {labels.map((l) => {
@@ -392,7 +402,7 @@ export function NewTaskModal({
                 fontWeight: "600",
               }}
             >
-              DUE DATE (OPTIONAL, YYYY-MM-DD)
+              {t("modals.fieldDueDateOptional")}
             </Text>
             <TextInput
               value={dueDate}
@@ -429,7 +439,7 @@ export function NewTaskModal({
                 fontWeight: "700",
               }}
             >
-              {submitting ? "Creating…" : "Create Task"}
+              {submitting ? t("modals.creating") : t("modals.createTask")}
             </Text>
           </Pressable>
         </View>
@@ -449,6 +459,7 @@ export function ManageModal({
   initialTab?: "projects" | "presets";
   theme: PluginTheme;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -555,7 +566,7 @@ export function ManageModal({
 
   async function handleCreateProject() {
     if (!projName.trim()) {
-      toast.error("Project name is required");
+      toast.error(t("modals.projectNameRequired"));
       return;
     }
     const derivedPrefix =
@@ -578,7 +589,7 @@ export function ManageModal({
       setProjPrefix("");
       setProjStages("");
       invalidateAll();
-      toast.show(`Created project ${res.project.prefix}`, {
+      toast.show(t("modals.createdProject", { prefix: res.project.prefix }), {
         variant: "success",
       });
     } catch (error) {
@@ -596,7 +607,7 @@ export function ManageModal({
         linkedBbProjectId: nextPaseoProjectId,
       });
       invalidateAll();
-      toast.show(`Updated ${project.prefix} Paseo project link`, {
+      toast.show(t("modals.updatedLink", { prefix: project.prefix }), {
         variant: "success",
       });
     } catch (error) {
@@ -646,7 +657,9 @@ export function ManageModal({
       if (stages.join("\n") !== project.stages.join("\n")) {
         await updateProject({ projectId: project.id, stages });
         invalidateAll();
-        toast.show(`Updated ${project.prefix} stages`, { variant: "success" });
+        toast.show(t("modals.updatedStages", { prefix: project.prefix }), {
+          variant: "success",
+        });
       }
       setStageDrafts(({ [project.id]: _, ...rest }) => rest);
     } catch (error) {
@@ -656,7 +669,7 @@ export function ManageModal({
 
   async function handleCreatePreset() {
     if (!presetName.trim() || !presetProvider.trim() || !presetModel.trim()) {
-      toast.error("Preset name, provider, and model are required");
+      toast.error(t("modals.presetRequiredFields"));
       return;
     }
     try {
@@ -679,7 +692,9 @@ export function ManageModal({
       setPresetName("");
       setPresetInstructions("");
       invalidateAll();
-      toast.show(`Created preset ${res.preset.name}`, { variant: "success" });
+      toast.show(t("modals.createdPreset", { name: res.preset.name }), {
+        variant: "success",
+      });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -687,7 +702,7 @@ export function ManageModal({
 
   return (
     <Modal
-      title="Manage Tasks & Presets"
+      title={t("modals.manageTitle")}
       icon={<Icon name="Settings" size={18} color={theme.colors.foreground} />}
       open={open}
       onOpenChange={onOpenChange}
@@ -723,7 +738,7 @@ export function ManageModal({
                   fontWeight: tab === "projects" ? "700" : "500",
                 }}
               >
-                Projects, Folders & Labels
+                {t("modals.tabProjects")}
               </Text>
             </Pressable>
             <Pressable
@@ -745,7 +760,7 @@ export function ManageModal({
                   fontWeight: tab === "presets" ? "700" : "500",
                 }}
               >
-                Delegation Presets ({presets.length})
+                {t("modals.tabPresets", { count: presets.length })}
               </Text>
             </Pressable>
           </View>
@@ -761,7 +776,9 @@ export function ManageModal({
                     fontWeight: "600",
                   }}
                 >
-                  TRACKER PROJECTS ({projects.length})
+                  {t("modals.trackerProjectsHeading", {
+                    count: projects.length,
+                  })}
                 </Text>
                 {projects.map((p) => (
                   <View
@@ -810,9 +827,12 @@ export function ManageModal({
                             return;
                           }
                           invalidateAll();
-                          toast.show(`Deleted project ${p.prefix}`, {
-                            variant: "info",
-                          });
+                          toast.show(
+                            t("modals.deletedProject", { prefix: p.prefix }),
+                            {
+                              variant: "info",
+                            },
+                          );
                         }}
                         style={{
                           paddingHorizontal: 7,
@@ -837,7 +857,7 @@ export function ManageModal({
                           fontSize: 11,
                         }}
                       >
-                        Linked Paseo Project (for worker delegation):
+                        {t("modals.linkedPaseoProjectLabel")}
                       </Text>
                       <View
                         style={{
@@ -868,7 +888,7 @@ export function ManageModal({
                               fontSize: 11,
                             }}
                           >
-                            None
+                            {t("common.none")}
                           </Text>
                         </Pressable>
                         {paseoProjects.map((pp) => {
@@ -962,7 +982,7 @@ export function ManageModal({
                           fontSize: 11,
                         }}
                       >
-                        Stages
+                        {t("modals.stagesLabel")}
                       </Text>
                       <TextInput
                         value={stageDrafts[p.id] ?? p.stages.join(", ")}
@@ -970,7 +990,7 @@ export function ManageModal({
                           setStageDrafts((prev) => ({ ...prev, [p.id]: text }))
                         }
                         onBlur={() => void handleSaveStages(p)}
-                        placeholder="Investigate, Spec, Build"
+                        placeholder={t("modals.stagesPlaceholder")}
                         placeholderTextColor={theme.colors.foregroundMuted}
                         style={{
                           paddingHorizontal: 10,
@@ -985,10 +1005,10 @@ export function ManageModal({
 
                     <View style={{ gap: 4 }}>
                       <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-                        Start tasks moved to Todo with
+                        {t("modals.autoStartLabel")}
                       </Text>
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-                        {[{ id: null as string | null, name: "Nobody" }, ...presets].map((preset) => {
+                        {[{ id: null as string | null, name: t("common.nobody") }, ...presets].map((preset) => {
                           const active = p.autoStartPresetId === preset.id;
                           return (
                             <Pressable
@@ -1039,13 +1059,13 @@ export function ManageModal({
                     fontWeight: "700",
                   }}
                 >
-                  New Tracker Project
+                  {t("modals.newTrackerProject")}
                 </Text>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <TextInput
                     value={projName}
                     onChangeText={setProjName}
-                    placeholder="Project name (e.g. Product)"
+                    placeholder={t("modals.projectNamePlaceholder")}
                     placeholderTextColor={theme.colors.foregroundMuted}
                     style={{
                       flex: 2,
@@ -1060,7 +1080,7 @@ export function ManageModal({
                   <TextInput
                     value={projPrefix}
                     onChangeText={setProjPrefix}
-                    placeholder="PREFIX (PROD)"
+                    placeholder={t("modals.prefixPlaceholder")}
                     placeholderTextColor={theme.colors.foregroundMuted}
                     style={{
                       flex: 1,
@@ -1077,7 +1097,7 @@ export function ManageModal({
                 <TextInput
                   value={projStages}
                   onChangeText={setProjStages}
-                  placeholder="Stages (Investigate, Spec, Build)"
+                  placeholder={t("modals.stagesInputPlaceholder")}
                   placeholderTextColor={theme.colors.foregroundMuted}
                   style={{
                     paddingHorizontal: 10,
@@ -1117,7 +1137,7 @@ export function ManageModal({
                           fontSize: 11,
                         }}
                       >
-                        {color}
+                        {colorLabel(t, color)}
                       </Text>
                     </Pressable>
                   ))}
@@ -1147,7 +1167,7 @@ export function ManageModal({
                           fontSize: 11,
                         }}
                       >
-                        No folder
+                        {t("modals.noFolder")}
                       </Text>
                     </Pressable>
                     {folders.map((f) => (
@@ -1211,7 +1231,7 @@ export function ManageModal({
                             fontSize: 11,
                           }}
                         >
-                          Link: {pp.name}
+                          {t("modals.linkPrefix", { name: pp.name })}
                         </Text>
                       </Pressable>
                     ))}
@@ -1235,7 +1255,7 @@ export function ManageModal({
                       fontWeight: "700",
                     }}
                   >
-                    Create Project
+                    {t("modals.createProjectButton")}
                   </Text>
                 </Pressable>
               </View>
@@ -1258,7 +1278,7 @@ export function ManageModal({
                     fontWeight: "700",
                   }}
                 >
-                  Folders ({folders.length})
+                  {t("modals.foldersTitle", { count: folders.length })}
                 </Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                   {folders.map((f) => (
@@ -1299,7 +1319,7 @@ export function ManageModal({
                   <TextInput
                     value={newFolderName}
                     onChangeText={setNewFolderName}
-                    placeholder="New folder name…"
+                    placeholder={t("modals.newFolderPlaceholder")}
                     placeholderTextColor={theme.colors.foregroundMuted}
                     style={{
                       flex: 1,
@@ -1333,7 +1353,7 @@ export function ManageModal({
                         fontWeight: "600",
                       }}
                     >
-                      + Folder
+                      {t("modals.addFolder")}
                     </Text>
                   </Pressable>
                 </View>
@@ -1358,7 +1378,7 @@ export function ManageModal({
                       fontWeight: "700",
                     }}
                   >
-                    Project Labels
+                    {t("modals.projectLabelsTitle")}
                   </Text>
                   <View
                     style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
@@ -1416,7 +1436,7 @@ export function ManageModal({
                     <TextInput
                       value={newLabelName}
                       onChangeText={setNewLabelName}
-                      placeholder="Label name…"
+                      placeholder={t("modals.labelNamePlaceholder")}
                       placeholderTextColor={theme.colors.foregroundMuted}
                       style={{
                         flex: 1,
@@ -1474,7 +1494,7 @@ export function ManageModal({
                           fontWeight: "600",
                         }}
                       >
-                        + Label
+                        {t("modals.addLabel")}
                       </Text>
                     </Pressable>
                   </View>
@@ -1530,17 +1550,18 @@ export function ManageModal({
                       fontSize: 11,
                     }}
                   >
-                    {preset.providerId}/{preset.modelId} · reasoning:{" "}
-                    {preset.reasoningLevel} · {preset.permissionMode} ·{" "}
+                    {preset.providerId}/{preset.modelId} ·{" "}
+                    {t("modals.presetMetaReasoning", {
+                      level: reasoningLabel(t, preset.reasoningLevel),
+                    })}{" "}
+                    · {permissionModeLabel(t, preset.permissionMode)} ·{" "}
                     {preset.environmentKind === "new-worktree"
-                      ? `worktree${preset.baseBranch ? ` (${preset.baseBranch})` : ""}`
-                      : "project-default"}
+                      ? `${t("modals.presetMetaWorktree")}${preset.baseBranch ? ` (${preset.baseBranch})` : ""}`
+                      : t("modals.presetMetaProjectDefault")}
                     {preset.checkIn
-                      ? ` · check-in: ${
-                          CHECK_IN_OPTIONS.find(
-                            ([cron]) => cron === preset.checkIn,
-                          )?.[1] ?? preset.checkIn
-                        }`
+                      ? ` · ${t("modals.presetMetaCheckIn", {
+                          label: checkInLabel(t, preset.checkIn),
+                        })}`
                       : ""}
                   </Text>
                   {preset.instructions ? (
@@ -1574,13 +1595,13 @@ export function ManageModal({
                     fontWeight: "700",
                   }}
                 >
-                  New Execution Preset
+                  {t("modals.newExecutionPreset")}
                 </Text>
 
                 <TextInput
                   value={presetName}
                   onChangeText={setPresetName}
-                  placeholder="Preset name (e.g. Codex · High · Worktree)"
+                  placeholder={t("modals.presetNamePlaceholder")}
                   placeholderTextColor={theme.colors.foregroundMuted}
                   style={{
                     paddingHorizontal: 10,
@@ -1636,7 +1657,7 @@ export function ManageModal({
                   <TextInput
                     value={presetProvider}
                     onChangeText={setPresetProvider}
-                    placeholder="Provider (codex, claude, opencode)"
+                    placeholder={t("modals.providerPlaceholder")}
                     placeholderTextColor={theme.colors.foregroundMuted}
                     style={{
                       flex: 1,
@@ -1651,7 +1672,7 @@ export function ManageModal({
                   <TextInput
                     value={presetModel}
                     onChangeText={setPresetModel}
-                    placeholder="Model ID (e.g. gpt-5.4)"
+                    placeholder={t("modals.modelPlaceholder")}
                     placeholderTextColor={theme.colors.foregroundMuted}
                     style={{
                       flex: 2,
@@ -1690,7 +1711,9 @@ export function ManageModal({
                           fontSize: 11,
                         }}
                       >
-                        Reasoning: {level}
+                        {t("modals.reasoningChip", {
+                          level: reasoningLabel(t, level),
+                        })}
                       </Text>
                     </Pressable>
                   ))}
@@ -1718,7 +1741,7 @@ export function ManageModal({
                           fontSize: 11,
                         }}
                       >
-                        {mode}
+                        {permissionModeLabel(t, mode)}
                       </Text>
                     </Pressable>
                   ))}
@@ -1727,8 +1750,8 @@ export function ManageModal({
                 <View style={{ flexDirection: "row", gap: 6 }}>
                   {(
                     [
-                      ["project-default", "Project Default Checkout"],
-                      ["new-worktree", "Isolated Git Worktree"],
+                      ["project-default", t("modals.envProjectDefault")],
+                      ["new-worktree", t("modals.envNewWorktree")],
                     ] as const
                   ).map(([kind, label]) => (
                     <Pressable
@@ -1766,7 +1789,7 @@ export function ManageModal({
                   <TextInput
                     value={presetBaseBranch}
                     onChangeText={setPresetBaseBranch}
-                    placeholder="Optional base branch (e.g. main)"
+                    placeholder={t("modals.baseBranchPlaceholder")}
                     placeholderTextColor={theme.colors.foregroundMuted}
                     style={{
                       paddingHorizontal: 10,
@@ -1780,41 +1803,44 @@ export function ManageModal({
                 ) : null}
 
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {CHECK_IN_OPTIONS.map(([cron, label]) => (
-                    <Pressable
-                      key={label}
-                      accessibilityRole="button"
-                      onPress={() => setPresetCheckIn(cron)}
-                      style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
-                        borderRadius: 6,
-                        backgroundColor:
-                          presetCheckIn === cron
-                            ? theme.colors.accent
-                            : theme.colors.surface2,
-                      }}
-                    >
-                      <Text
+                  {CHECK_IN_CRONS.map((cron) => {
+                    const label = checkInLabel(t, cron);
+                    return (
+                      <Pressable
+                        key={cron ?? "off"}
+                        accessibilityRole="button"
+                        onPress={() => setPresetCheckIn(cron)}
                         style={{
-                          color:
+                          paddingHorizontal: 8,
+                          paddingVertical: 4,
+                          borderRadius: 6,
+                          backgroundColor:
                             presetCheckIn === cron
-                              ? theme.colors.accentForeground
-                              : theme.colors.foreground,
-                          fontSize: 11,
+                              ? theme.colors.accent
+                              : theme.colors.surface2,
                         }}
                       >
-                        Check-in: {label}
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <Text
+                          style={{
+                            color:
+                              presetCheckIn === cron
+                                ? theme.colors.accentForeground
+                                : theme.colors.foreground,
+                            fontSize: 11,
+                          }}
+                        >
+                          {t("modals.checkInChip", { label })}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
 
                 <TextInput
                   value={presetInstructions}
                   onChangeText={setPresetInstructions}
                   multiline
-                  placeholder="Reusable worker instructions…"
+                  placeholder={t("modals.instructionsPlaceholder")}
                   placeholderTextColor={theme.colors.foregroundMuted}
                   style={{
                     minHeight: 60,
@@ -1845,7 +1871,7 @@ export function ManageModal({
                       fontWeight: "700",
                     }}
                   >
-                    Create Preset
+                    {t("modals.createPresetButton")}
                   </Text>
                 </Pressable>
               </View>

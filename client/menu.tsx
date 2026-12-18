@@ -16,6 +16,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { useT } from "./i18n";
 
 export interface MenuItem {
   key: string;
@@ -48,6 +49,7 @@ export function MenuProvider({
   theme: PluginTheme;
   children: ReactNode;
 }) {
+  const { t } = useT();
   const root = useRef<View>(null);
   const [menu, setMenu] = useState<{
     anchor: Rect;
@@ -83,7 +85,7 @@ export function MenuProvider({
       {menu && placement ? (
         <>
           <Pressable
-            accessibilityLabel="Close menu"
+            accessibilityLabel={t("board.closeMenu")}
             onPress={() => setMenu(null)}
             style={{
               position: "absolute",

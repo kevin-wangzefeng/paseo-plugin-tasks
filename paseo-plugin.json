@@ -10,5 +10,11 @@
   ],
   "requirements": {
     "paseo": ">=0.11.2"
+  },
+  "translations": {
+    "zh-CN": {
+      "name": "任务",
+      "description": "Linear 风格的任务跟踪器，支持项目、文件夹、子任务、评论、Agent 预设委派、评论引导及 CLI/MCP 汇报。"
+    }
   }
 }

@@ -24,6 +24,7 @@ import {
 } from "../shared/contract";
 import { tasksSettings } from "../shared/settings";
 import { PriorityBadge, StatusBadge, StatusIcon } from "./badges";
+import { useT } from "./i18n";
 
 const Markdown =
   "Markdown" in PaseoUi
@@ -62,6 +63,7 @@ export function TaskTimelineCardItem({
 }: PluginTimelineItemProps<TaskCardData> & {
   onOpenTask: (taskKey: string) => void;
 }) {
+  const { t } = useT();
   const getTaskByKey = useRpc(getTaskByKeyRpc);
   const { taskKey, fallbackTitle, valid } = item.data;
 
@@ -85,7 +87,7 @@ export function TaskTimelineCardItem({
         }}
       >
         <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>
-          Invalid task link. Expected a task key like PROD-1.
+          {t("timeline.invalidTaskLink")}
         </Text>
       </View>
     );
@@ -127,7 +129,7 @@ export function TaskTimelineCardItem({
             flex: 1,
           }}
         >
-          {fallbackTitle ?? "Loading task…"}
+          {fallbackTitle ?? t("timeline.loadingTask")}
         </Text>
       </View>
     );
@@ -171,8 +173,8 @@ export function TaskTimelineCardItem({
           }}
         >
           {fallbackTitle
-            ? `${fallbackTitle} · not found`
-            : "Task not found — deleted or key changed"}
+            ? t("timeline.notFoundWithTitle", { title: fallbackTitle })
+            : t("timeline.taskNotFoundDeleted")}
         </Text>
         <Icon name="ArrowUpRight" size={14} color={theme.colors.foregroundMuted} />
       </Pressable>
@@ -228,6 +230,7 @@ export function TaskTimelineCardItem({
 }
 
 export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
+  const { t } = useT();
   const settings = useSettings(tasksSettings);
   const seedDemo = useRpc(seedDemoRpc);
   const toast = useToast();
@@ -236,7 +239,7 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
     return (
       <View style={{ padding: 16 }}>
         <Text style={{ color: theme.colors.foregroundMuted }}>
-          Loading Tasks settings…
+          {t("settings.loading")}
         </Text>
       </View>
     );
@@ -246,11 +249,11 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
     return (
       <View style={{ padding: 16, gap: 12 }}>
         <Text style={{ color: theme.colors.statusDanger }}>
-          Could not load Tasks settings: {settings.error}
+          {t("settings.loadError", { error: settings.error })}
         </Text>
         <SettingsAction
-          label="Reset settings"
-          actionLabel="Reset"
+          label={t("settings.resetSettings")}
+          actionLabel={t("settings.reset")}
           onPress={() => void settings.reset()}
         />
       </View>
@@ -261,11 +264,11 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
 
   return (
     <View style={{ gap: 20 }}>
-      <SettingsSection title="Agent Integration">
+      <SettingsSection title={t("settings.sectionAgentIntegration")}>
         <SettingsCard>
           <SettingsSwitch
-            label="Inject paseo-tasks CLI and MCP server"
-            hint="Automatically adds paseo-tasks (and bb-tasks) to agent PATH and registers the tasks MCP server on new agents."
+            label={t("settings.injectCliLabel")}
+            hint={t("settings.injectCliHint")}
             value={values.autoInjectCliAndMcp}
             onValueChange={(next) =>
               void settings.save(
@@ -275,8 +278,8 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
             }
           />
           <SettingsSwitch
-            label="Inject Tasks reporting instructions"
-            hint="Appends concise instructions teaching worker agents how to comment, attach files, and emit ::task{key=...} cards."
+            label={t("settings.injectInstructionsLabel")}
+            hint={t("settings.injectInstructionsHint")}
             value={values.autoInjectInstructions}
             onValueChange={(next) =>
               void settings.save(
@@ -286,7 +289,7 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
             }
           />
           <SettingsSwitch
-            label="Tell the parent task when a subtask's agent stops without reporting"
+            label={t("settings.reportSilentLabel")}
             value={values.reportSilentSubtaskAgents}
             onValueChange={(next) =>
               void settings.save(
@@ -296,7 +299,7 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
             }
           />
           <SettingsSwitch
-            label="Require evidence before agents move a task to In review or Done"
+            label={t("settings.requireEvidenceLabel")}
             value={values.requireReviewEvidence}
             onValueChange={(next) =>
               void settings.save(
@@ -318,14 +321,14 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Board & List Defaults">
+      <SettingsSection title={t("settings.sectionBoardDefaults")}>
         <SettingsCard>
           <SettingsSelect
-            label="Default view"
+            label={t("settings.defaultViewLabel")}
             value={values.defaultView}
             options={[
-              { label: "Board (Kanban)", value: "board" },
-              { label: "Grouped List", value: "list" },
+              { label: t("settings.viewBoardOption"), value: "board" },
+              { label: t("settings.viewListOption"), value: "list" },
             ]}
             onValueChange={(next) =>
               void settings.save(
@@ -338,7 +341,7 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
             }
           />
           <SettingsSwitch
-            label="Show Done & Canceled lanes on Board"
+            label={t("settings.showCompletedLabel")}
             value={values.showCompletedInBoard}
             onValueChange={(next) =>
               void settings.save(
@@ -350,17 +353,20 @@ export function TasksSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Evaluation Data">
+      <SettingsSection title={t("settings.sectionEvaluationData")}>
         <SettingsCard>
           <SettingsAction
-            label="Seed sample projects & tasks"
-            hint="Creates sample Product, Operations, and Personal projects with tasks, subtasks, labels, and comments."
-            actionLabel="Seed Demo"
+            label={t("settings.seedLabel")}
+            hint={t("settings.seedHint")}
+            actionLabel={t("settings.seedAction")}
             onPress={async () => {
               try {
                 const res = await seedDemo({});
                 toast.show(
-                  `Seeded ${res.projectsCreated} projects and ${res.tasksCreated} tasks`,
+                  t("settings.seededToast", {
+                    projects: res.projectsCreated,
+                    tasks: res.tasksCreated,
+                  }),
                   { variant: "success" },
                 );
               } catch (error) {

@@ -15,8 +15,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import {
-  PRIORITY_LABELS,
-  STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_SORTS,
   TASK_STATUSES,
@@ -71,12 +69,7 @@ import {
 } from "./board-drag";
 import { MenuButton, MenuProvider, type MenuItem } from "./menu";
 import { ManageModal, NewTaskModal } from "./modals";
-
-const SORT_LABELS: Readonly<Record<TaskSort, string>> = {
-  manual: "Manual",
-  priority: "Priority",
-  due: "Due date",
-};
+import { priorityLabel, sortLabel, statusLabel, useT } from "./i18n";
 
 function TasksBoardAndListShell({
   theme,
@@ -95,6 +88,7 @@ function TasksBoardAndListShell({
   openAgent?: (input: { readonly agentId: string }) => void;
   openWorkspace?: (input: { readonly workspaceId: string }) => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const toast = useToast();
   const settings = useSettings(tasksSettings);
@@ -311,7 +305,7 @@ function TasksBoardAndListShell({
       ).map((status) => ({
         key: status as string,
         status: status as TaskStatus,
-        label: STATUS_LABELS[status],
+        label: statusLabel(t, status),
         tasks: tasksByStatus.get(status) ?? [],
         canAdd: true,
       }));
@@ -322,23 +316,23 @@ function TasksBoardAndListShell({
         : t.attention ?? (t.status === "in_review" ? "review" : null);
     return (
       [
-        { key: "waiting", status: "in_progress", label: "Waiting for approval" },
-        { key: "failed", status: "canceled", label: "Agent failed" },
-        { key: "stopped", status: "in_progress", label: "Stopped" },
-        { key: "review", status: "in_review", label: "In review" },
-        { key: "idea", status: "backlog", label: "Ideas" },
+        { key: "waiting", status: "in_progress", label: t("board.waitingForApproval") },
+        { key: "failed", status: "canceled", label: t("board.agentFailed") },
+        { key: "stopped", status: "in_progress", label: t("board.stopped") },
+        { key: "review", status: "in_review", label: t("board.inReview") },
+        { key: "idea", status: "backlog", label: t("board.ideas") },
       ] as const
     )
       .map((group) => ({
         key: group.key as string,
         status: group.status as TaskStatus,
         label: group.label as string,
-        tasks: tasks.filter((t) => reason(t) === group.key),
+        tasks: tasks.filter((item) => reason(item) === group.key),
         canAdd: false,
       }))
       // Ideas always shows, so people learn that agents can propose them.
       .filter((group) => group.tasks.length > 0 || group.key === "idea");
-  }, [needsYou, tasks, tasksByStatus]);
+  }, [needsYou, t, tasks, tasksByStatus]);
 
   const projectStages = currentProject?.stages ?? [];
   const groupByStage = groupBy === "stage" && projectStages.length > 0;
@@ -346,27 +340,27 @@ function TasksBoardAndListShell({
     if (!groupByStage) {
       return visibleStatuses.map((status) => ({
         key: status,
-        label: STATUS_LABELS[status],
+        label: statusLabel(t, status),
         status: status as TaskStatus | null,
         stage: null as string | null,
         tasks: tasksByStatus.get(status) ?? [],
       }));
     }
-    const visibleTasks = tasks.filter((t) =>
-      (visibleStatuses as readonly TaskStatus[]).includes(t.status),
+    const visibleTasks = tasks.filter((item) =>
+      (visibleStatuses as readonly TaskStatus[]).includes(item.status),
     );
     return [null, ...projectStages].map((stage) => ({
       key: stage ?? "",
-      label: stage ?? "No stage",
+      label: stage ?? t("board.noStage"),
       status: null as TaskStatus | null,
       stage,
-      tasks: visibleTasks.filter((t) =>
+      tasks: visibleTasks.filter((item) =>
         stage === null
-          ? t.stage === null || !projectStages.includes(t.stage)
-          : t.stage === stage,
+          ? item.stage === null || !projectStages.includes(item.stage)
+          : item.stage === stage,
       ),
     }));
-  }, [groupByStage, projectStages, tasks, tasksByStatus, visibleStatuses]);
+  }, [groupByStage, projectStages, t, tasks, tasksByStatus, visibleStatuses]);
 
   // Status columns collapse on every board; stage columns per project.
   const collapsedColumns =
@@ -419,7 +413,7 @@ function TasksBoardAndListShell({
     setLastMove(null);
     try {
       const res = await move.undo();
-      if (!res.ok) toast.error(res.error?.message ?? "Could not undo");
+      if (!res.ok) toast.error(res.error?.message ?? t("board.couldNotUndo"));
       invalidateAll();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -439,7 +433,10 @@ function TasksBoardAndListShell({
       }
       setLastMove({
         id: Date.now(),
-        message: `Moved ${task.key} to ${targetStage ?? "No stage"}`,
+        message: t("board.movedTo", {
+          key: task.key,
+          target: targetStage ?? t("board.noStage"),
+        }),
         undo: () =>
           updateTask({ taskId: task.id, stage: task.stage, authorName: "You" }),
       });
@@ -471,8 +468,11 @@ function TasksBoardAndListShell({
         id: Date.now(),
         message:
           targetStatus === task.status
-            ? `Moved ${task.key}`
-            : `Moved ${task.key} to ${STATUS_LABELS[targetStatus]}`,
+            ? t("board.movedTask", { key: task.key })
+            : t("board.movedTo", {
+                key: task.key,
+                target: statusLabel(t, targetStatus),
+              }),
         undo: () =>
           boardMove({
             taskId: task.id,
@@ -491,7 +491,7 @@ function TasksBoardAndListShell({
   function statusMenuItems(task: Task): MenuItem[] {
     return TASK_STATUSES.map((s) => ({
       key: s,
-      label: STATUS_LABELS[s],
+      label: statusLabel(t, s),
       icon: <StatusIcon status={s} theme={theme} size={12} />,
       selected: task.status === s,
       onSelect: () => {
@@ -507,7 +507,7 @@ function TasksBoardAndListShell({
         : null;
     return [null, ...projectStages].map((stage) => ({
       key: stage ?? "",
-      label: stage ?? "No stage",
+      label: stage ?? t("board.noStage"),
       selected: taskStage === stage,
       onSelect: () => {
         if (stage !== taskStage) void handleMoveStage(task, stage);
@@ -694,7 +694,10 @@ function TasksBoardAndListShell({
       });
       invalidateAll();
       toast.show(
-        `Created ${res.projectsCreated} sample projects & ${res.tasksCreated} tasks`,
+        t("board.seededToast", {
+          projects: res.projectsCreated,
+          tasks: res.tasksCreated,
+        }),
         { variant: "success" },
       );
     } catch (error) {
@@ -788,7 +791,7 @@ function TasksBoardAndListShell({
                   fontWeight: "700",
                 }}
               >
-                Tasks
+                {t("common.tasks")}
               </Text>
             </View>
           </View>
@@ -830,7 +833,7 @@ function TasksBoardAndListShell({
                         : "500",
                   }}
                 >
-                  All Tasks
+                  {t("common.allTasks")}
                 </Text>
               </View>
               <Text
@@ -870,7 +873,7 @@ function TasksBoardAndListShell({
                     fontWeight: activeOnly ? "700" : "500",
                   }}
                 >
-                  Active Agents
+                  {t("nav.activeAgents")}
                 </Text>
               </View>
               <Text style={{ color: "#f59e0b", fontSize: 11, fontWeight: "700" }}>
@@ -905,7 +908,7 @@ function TasksBoardAndListShell({
                     fontWeight: needsYou ? "700" : "500",
                   }}
                 >
-                  Needs you
+                  {t("nav.needsYou")}
                 </Text>
               </View>
               {needsYouCount > 0 ? (
@@ -937,7 +940,7 @@ function TasksBoardAndListShell({
                 marginBottom: 2,
               }}
             >
-              PROJECTS
+              {t("nav.projectsHeading")}
             </Text>
 
             {folders.map((folder) => {
@@ -1115,7 +1118,7 @@ function TasksBoardAndListShell({
                   fontWeight: "600",
                 }}
               >
-                Projects & Labels
+                {t("nav.projectsAndLabels")}
               </Text>
             </Pressable>
             <Pressable
@@ -1142,7 +1145,7 @@ function TasksBoardAndListShell({
                   fontWeight: "600",
                 }}
               >
-                Agent Presets
+                {t("nav.agentPresets")}
               </Text>
             </Pressable>
           </View>
@@ -1183,10 +1186,10 @@ function TasksBoardAndListShell({
                 }}
               >
                 {needsYou
-                  ? "Needs you"
+                  ? t("nav.needsYou")
                   : currentProject
                     ? `${currentProject.prefix} · ${currentProject.name}`
-                    : "All Tasks"}
+                    : t("common.allTasks")}
               </Text>
               {currentProject?.linkedBbProjectId ? (
                 <View
@@ -1204,7 +1207,7 @@ function TasksBoardAndListShell({
                       fontWeight: "600",
                     }}
                   >
-                    Linked to Paseo Project
+                    {t("nav.linkedToPaseoProject")}
                   </Text>
                 </View>
               ) : null}
@@ -1241,7 +1244,7 @@ function TasksBoardAndListShell({
                       fontWeight: viewMode === "board" ? "700" : "500",
                     }}
                   >
-                    Board
+                    {t("toolbar.board")}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -1264,7 +1267,7 @@ function TasksBoardAndListShell({
                       fontWeight: viewMode === "list" ? "700" : "500",
                     }}
                   >
-                    List
+                    {t("toolbar.list")}
                   </Text>
                 </Pressable>
               </View>
@@ -1279,7 +1282,7 @@ function TasksBoardAndListShell({
                       fontSize: 12,
                     }}
                   >
-                    Group by
+                    {t("toolbar.groupBy")}
                   </Text>
                   <View
                     style={{
@@ -1311,7 +1314,9 @@ function TasksBoardAndListShell({
                             fontWeight: groupBy === mode ? "700" : "500",
                           }}
                         >
-                          {mode === "status" ? "Status" : "Stage"}
+                          {mode === "status"
+                            ? t("toolbar.status")
+                            : t("toolbar.stage")}
                         </Text>
                       </Pressable>
                     ))}
@@ -1369,7 +1374,7 @@ function TasksBoardAndListShell({
                     fontWeight: "700",
                   }}
                 >
-                  New Task
+                  {t("toolbar.newTask")}
                 </Text>
               </Pressable>
             </View>
@@ -1408,7 +1413,7 @@ function TasksBoardAndListShell({
                     fontWeight: "600",
                   }}
                 >
-                  All
+                  {t("common.all")}
                 </Text>
               </Pressable>
               <Pressable
@@ -1432,7 +1437,9 @@ function TasksBoardAndListShell({
                     fontWeight: "600",
                   }}
                 >
-                  {needsYouCount > 0 ? `Needs you ${needsYouCount}` : "Needs you"}
+                  {needsYouCount > 0
+                    ? t("nav.needsYouWithCount", { count: needsYouCount })
+                    : t("nav.needsYou")}
                 </Text>
               </Pressable>
               {projects.map((p) => {
@@ -1505,7 +1512,7 @@ function TasksBoardAndListShell({
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Filter by key (TASKS-1), title, or description…"
+                placeholder={t("toolbar.searchPlaceholder")}
                 placeholderTextColor={theme.colors.foregroundMuted}
                 style={{
                   flex: 1,
@@ -1530,17 +1537,17 @@ function TasksBoardAndListShell({
 
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               <MenuButton
-                accessibilityLabel="Filter by priority"
+                accessibilityLabel={t("toolbar.filterByPriority")}
                 items={() => [
                   {
                     key: "all",
-                    label: "All priorities",
+                    label: t("toolbar.allPriorities"),
                     selected: priorityFilter === null,
                     onSelect: () => setPriorityFilter(null),
                   },
                   ...TASK_PRIORITIES.filter((p) => p !== "none").map((p) => ({
                     key: p,
-                    label: PRIORITY_LABELS[p],
+                    label: priorityLabel(t, p),
                     icon: <PriorityIcon priority={p} theme={theme} size={12} />,
                     selected: priorityFilter === p,
                     onSelect: () => setPriorityFilter(p),
@@ -1560,17 +1567,19 @@ function TasksBoardAndListShell({
                     fontWeight: priorityFilter ? "700" : "500",
                   }}
                 >
-                  {priorityFilter ? PRIORITY_LABELS[priorityFilter] : "Filter"}
+                  {priorityFilter
+                    ? priorityLabel(t, priorityFilter)
+                    : t("toolbar.filter")}
                 </Text>
               </MenuButton>
 
               {needsYou ? null : (
                 <MenuButton
-                  accessibilityLabel="Sort tasks"
+                  accessibilityLabel={t("toolbar.sortTasks")}
                   items={() =>
                     TASK_SORTS.map((s) => ({
                       key: s,
-                      label: SORT_LABELS[s],
+                      label: sortLabel(t, s),
                       selected: sortBy === s,
                       onSelect: () => setSortBy(s),
                     }))
@@ -1589,7 +1598,7 @@ function TasksBoardAndListShell({
                       fontWeight: "500",
                     }}
                   >
-                    Sort: {SORT_LABELS[sortBy]}
+                    {t("toolbar.sortPrefix", { label: sortLabel(t, sortBy) })}
                   </Text>
                 </MenuButton>
               )}
@@ -1616,7 +1625,7 @@ function TasksBoardAndListShell({
                 fontWeight: "700",
               }}
             >
-              Welcome to Paseo Tasks
+              {t("board.welcomeTitle")}
             </Text>
             <Text
               style={{
@@ -1627,9 +1636,7 @@ function TasksBoardAndListShell({
                 lineHeight: 20,
               }}
             >
-              Create a tracker project and link it to a Paseo project to plan
-              work, dispatch tasks to worker agents using presets, and steer
-              agents from task comments.
+              {t("board.welcomeBody")}
             </Text>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <Pressable
@@ -1650,7 +1657,7 @@ function TasksBoardAndListShell({
                     fontWeight: "700",
                   }}
                 >
-                  {seeding ? "Seeding…" : "Seed Sample Projects & Tasks"}
+                  {seeding ? t("board.seeding") : t("board.seedSampleButton")}
                 </Text>
               </Pressable>
               <Pressable
@@ -1673,7 +1680,7 @@ function TasksBoardAndListShell({
                     fontWeight: "600",
                   }}
                 >
-                  Create Project
+                  {t("board.createProject")}
                 </Text>
               </Pressable>
             </View>
@@ -1721,7 +1728,10 @@ function TasksBoardAndListShell({
                         <Pressable
                           key={column.key}
                           accessibilityRole="button"
-                          accessibilityLabel={`Expand ${column.label}, ${columnTasks.length} tasks`}
+                          accessibilityLabel={t("board.expandColumn", {
+                            label: column.label,
+                            count: columnTasks.length,
+                          })}
                           onPress={() => toggleColumnCollapsed(column.key)}
                           style={{
                             width: 40,
@@ -1809,7 +1819,9 @@ function TasksBoardAndListShell({
                         >
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel={`Collapse ${column.label}`}
+                            accessibilityLabel={t("board.collapseColumn", {
+                              label: column.label,
+                            })}
                             onPress={() => toggleColumnCollapsed(column.key)}
                             style={{
                               flexDirection: "row",
@@ -1849,7 +1861,9 @@ function TasksBoardAndListShell({
                         status !== "canceled" ? (
                           <QuickCreate
                             theme={theme}
-                            placeholder={`New ${quickCreateProject.prefix} task`}
+                            placeholder={t("board.newProjectTaskPlaceholder", {
+                              prefix: quickCreateProject.prefix,
+                            })}
                             onSubmit={(title) =>
                               handleQuickCreate(column, quickCreateProject, title)
                             }
@@ -1960,7 +1974,10 @@ function TasksBoardAndListShell({
                                       >
                                         {groupByStage ? (
                                           <MenuButton
-                                            accessibilityLabel={`Change stage of ${task.key}`}
+                                            accessibilityLabel={t(
+                                              "board.changeStage",
+                                              { key: task.key },
+                                            )}
                                             items={() => stageMenuItems(task)}
                                             style={cardMenuStyle}
                                           >
@@ -1972,7 +1989,13 @@ function TasksBoardAndListShell({
                                           </MenuButton>
                                         ) : null}
                                         <MenuButton
-                                          accessibilityLabel={`Change status of ${task.key}, ${STATUS_LABELS[task.status]}`}
+                                          accessibilityLabel={t(
+                                            "board.changeStatus",
+                                            {
+                                              key: task.key,
+                                              status: statusLabel(t, task.status),
+                                            },
+                                          )}
                                           items={() => statusMenuItems(task)}
                                           style={cardMenuStyle}
                                         >
@@ -2160,7 +2183,7 @@ function TasksBoardAndListShell({
                                 fontSize: 11,
                               }}
                             >
-                              + Add
+                              {t("common.add")}
                             </Text>
                           </Pressable>
                           ) : null}
@@ -2177,8 +2200,10 @@ function TasksBoardAndListShell({
                                 }}
                               >
                                 {group.key === "idea"
-                                  ? "No ideas yet. Agents propose follow-ups they find here."
-                                  : `No tasks in ${group.label}.`}
+                                  ? t("board.noIdeasYet")
+                                  : t("board.noTasksInGroup", {
+                                      label: group.label,
+                                    })}
                               </Text>
                             ) : (
                               groupTasks.map((task) => {
@@ -2374,7 +2399,7 @@ function TasksBoardAndListShell({
                   fontWeight: "600",
                 }}
               >
-                Undo
+                {t("common.undo")}
               </Text>
             </Pressable>
           </View>
@@ -2639,6 +2664,7 @@ export function TasksSidebarItem({
   currentScreen,
   openScreen,
 }: PluginSidebarItemProps) {
+  const { t } = useT();
   const sidebarOpenTaskCount = useRpc(sidebarOpenTaskCountRpc);
   const countQuery = useQuery({
     queryKey: ["tasks", "openCount"],
@@ -2651,7 +2677,7 @@ export function TasksSidebarItem({
   return (
     <SidebarRow
       icon="ListTodo"
-      label="Tasks"
+      label={t("common.tasks")}
       active={currentScreen?.screenId === "main"}
       onPress={() => openScreen({ screenId: "main" })}
       trailing={
