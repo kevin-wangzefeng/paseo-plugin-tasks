@@ -3,15 +3,21 @@ import { Icon } from "@getpaseo/plugin/client/react-native";
 import React from "react";
 import { Text, View } from "react-native";
 import {
-  PRIORITY_LABELS,
   resolveColorHex,
-  STATUS_LABELS,
   type TaskPriority,
   type TaskStatus,
   type TaskThreadLiveStatus,
 } from "../shared/constants";
 import type { PlaybookStage, Task } from "../shared/contract";
 import { agentExcerpt } from "./board-logic";
+import {
+  priorityLabel,
+  statusLabel,
+  threadStatusLabel,
+  tStatic,
+  useT,
+  type Translator,
+} from "./i18n";
 
 export function statusIconName(status: TaskStatus): string {
   switch (status) {
@@ -124,6 +130,7 @@ export function StatusBadge({
   status: TaskStatus;
   theme: PluginTheme;
 }) {
+  const { t } = useT();
   const color = statusColor(status, theme);
   return (
     <View
@@ -147,7 +154,7 @@ export function StatusBadge({
           fontWeight: "600",
         }}
       >
-        {STATUS_LABELS[status]}
+        {statusLabel(t, status)}
       </Text>
     </View>
   );
@@ -160,6 +167,7 @@ export function PriorityBadge({
   priority: TaskPriority;
   theme: PluginTheme;
 }) {
+  const { t } = useT();
   const color = priorityColor(priority, theme);
   return (
     <View
@@ -184,7 +192,7 @@ export function PriorityBadge({
           fontWeight: "500",
         }}
       >
-        {PRIORITY_LABELS[priority]}
+        {priorityLabel(t, priority)}
       </Text>
     </View>
   );
@@ -197,6 +205,7 @@ export function ThreadLiveStatusBadge({
   status: TaskThreadLiveStatus;
   theme: PluginTheme;
 }) {
+  const { t } = useT();
   const color =
     status === "working" || status === "starting"
       ? "#f59e0b"
@@ -205,16 +214,7 @@ export function ThreadLiveStatusBadge({
         : status === "completed"
           ? theme.colors.statusSuccess
           : theme.colors.foregroundMuted;
-  const label =
-    status === "working"
-      ? "Working"
-      : status === "starting"
-        ? "Starting"
-        : status === "idle"
-          ? "Idle"
-          : status === "completed"
-            ? "Completed"
-            : "Failed";
+  const label = threadStatusLabel(t, status);
   return (
     <View
       style={{
@@ -312,29 +312,23 @@ export function ProjectDot({
   );
 }
 
-export function formatRelativeTime(iso: string): string {
+export function formatRelativeTime(iso: string, t: Translator = tStatic): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
-  if (diffSec < 60) return "just now";
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  if (diffSec < 86400 * 7) return `${Math.floor(diffSec / 86400)}d ago`;
+  if (diffSec < 60) return t("time.justNow");
+  if (diffSec < 3600)
+    return t("time.minutesAgo", { count: Math.floor(diffSec / 60) });
+  if (diffSec < 86400)
+    return t("time.hoursAgo", { count: Math.floor(diffSec / 3600) });
+  if (diffSec < 86400 * 7)
+    return t("time.daysAgo", { count: Math.floor(diffSec / 86400) });
   return iso.slice(0, 10);
 }
 
-const AGENT_STATUS_LABELS: Readonly<
-  Record<NonNullable<Task["agentStatus"]>, string>
-> = {
-  waiting: "Waiting for approval",
-  failed: "Failed",
-  working: "Working",
-  idle: "Idle",
-  completed: "Completed",
-};
-
 // One line under a card: the agents' state, what they last said, and when.
 export function AgentLine({ task, theme }: { task: Task; theme: PluginTheme }) {
+  const { t } = useT();
   if (!task.agentStatus) return null;
   const color =
     task.agentStatus === "waiting"
@@ -346,13 +340,14 @@ export function AgentLine({ task, theme }: { task: Task; theme: PluginTheme }) {
           : task.agentStatus === "completed"
             ? theme.colors.statusSuccess
             : theme.colors.foregroundMuted;
+  const statusText = threadStatusLabel(t, task.agentStatus);
   const text =
     task.agentStatus === "waiting" || task.agentStatus === "failed"
-      ? AGENT_STATUS_LABELS[task.agentStatus]
-      : agentExcerpt(task.agentNote) ?? AGENT_STATUS_LABELS[task.agentStatus];
+      ? statusText
+      : agentExcerpt(task.agentNote) ?? statusText;
   return (
     <View
-      accessibilityLabel={`Agent ${AGENT_STATUS_LABELS[task.agentStatus]}`}
+      accessibilityLabel={`Agent ${statusText}`}
       style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}
     >
       <View
@@ -377,7 +372,7 @@ export function AgentLine({ task, theme }: { task: Task; theme: PluginTheme }) {
             fontSize: 11,
           }}
         >
-          · {formatRelativeTime(task.agentAt)}
+          · {formatRelativeTime(task.agentAt, t)}
         </Text>
       ) : null}
     </View>
@@ -386,15 +381,29 @@ export function AgentLine({ task, theme }: { task: Task; theme: PluginTheme }) {
 
 // Where a task's Playbooks run is, read from Playbooks. Hidden without a run.
 export function PlaybookStageLine({ stage, theme }: { stage?: PlaybookStage; theme: PluginTheme }) {
+  const { t } = useT();
   if (!stage) return null;
   const text = stage.step
-    ? `${stage.waiting ? "Waiting at " : ""}${stage.step} · ${stage.done}/${stage.total}`
+    ? stage.waiting
+      ? t("playbook.waitingAt", {
+          step: stage.step,
+          done: stage.done,
+          total: stage.total,
+        })
+      : t("playbook.stepProgress", {
+          step: stage.step,
+          done: stage.done,
+          total: stage.total,
+        })
     : stage.status === "completed"
-      ? `${stage.playbookTitle} · done`
-      : `${stage.playbookTitle} · ${stage.status}`;
+      ? t("playbook.completed", { title: stage.playbookTitle })
+      : t("playbook.statusLine", {
+          title: stage.playbookTitle,
+          status: stage.status,
+        });
   return (
     <View
-      accessibilityLabel={`Playbook stage: ${text}`}
+      accessibilityLabel={t("playbook.a11yStage", { text })}
       style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}
     >
       <Icon name="Workflow" size={11} color={stage.waiting ? theme.colors.statusWarning : theme.colors.foregroundMuted} />

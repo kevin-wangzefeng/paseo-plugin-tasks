@@ -12,8 +12,6 @@ import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import {
   attachmentGetCommand,
-  PRIORITY_LABELS,
-  STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_STATUSES,
   UNSORTED_PREFIX,
@@ -60,6 +58,7 @@ import {
   PlaybookStageLine,
   ThreadLiveStatusBadge,
 } from "./badges";
+import { priorityLabel, statusLabel, useT } from "./i18n";
 import { MenuButton } from "./menu";
 
 export interface TaskDetailViewProps {
@@ -83,6 +82,7 @@ export function TaskDetailView({
   openAgent,
   openWorkspace,
 }: TaskDetailViewProps) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -232,7 +232,7 @@ export function TaskDetailView({
         }}
       >
         <Text style={{ color: theme.colors.foregroundMuted }}>
-          Loading {taskKey}…
+          {t("detail.loadingTask", { key: taskKey })}
         </Text>
       </View>
     );
@@ -249,10 +249,10 @@ export function TaskDetailView({
         }}
       >
         <Text style={{ color: theme.colors.foreground, fontSize: 16, fontWeight: "600" }}>
-          Task {taskKey} not found
+          {t("detail.taskNotFound", { key: taskKey })}
         </Text>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>
-          It may have been deleted or moved to another project prefix.
+          {t("detail.taskNotFoundHint")}
         </Text>
         {onClose ? (
           <Pressable
@@ -267,7 +267,7 @@ export function TaskDetailView({
             }}
           >
             <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>
-              Close
+              {t("common.close")}
             </Text>
           </Pressable>
         ) : null}
@@ -353,7 +353,7 @@ export function TaskDetailView({
       dueDate: trimmedDue === "" ? null : trimmedDue,
     });
     setEditingHeader(false);
-    toast.show("Task saved", { variant: "success" });
+    toast.show(t("detail.taskSaved"), { variant: "success" });
   }
 
   async function handleToggleLabel(labelId: string) {
@@ -381,7 +381,9 @@ export function TaskDetailView({
       }
       setNewSubtaskTitle("");
       invalidateAll();
-      toast.show(`Created subtask ${res.task.key}`, { variant: "success" });
+      toast.show(t("detail.createdSubtask", { key: res.task.key }), {
+        variant: "success",
+      });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -402,7 +404,9 @@ export function TaskDetailView({
       setDelegateTarget(null);
       setExtraInstructions("");
       invalidateAll();
-      toast.show(`Dispatched ${task.key} to agent`, { variant: "success" });
+      toast.show(t("detail.dispatchedToast", { key: task.key }), {
+        variant: "success",
+      });
       if (openAgent) {
         openAgent({ agentId: res.threadId });
       }
@@ -426,8 +430,8 @@ export function TaskDetailView({
       invalidateAll();
       toast.show(
         notifyTargetThreadId && notifyAgent
-          ? "Comment posted & agent notified"
-          : "Comment posted",
+          ? t("detail.commentPostedNotified")
+          : t("detail.commentPosted"),
         { variant: "success" },
       );
     } catch (error) {
@@ -466,7 +470,7 @@ export function TaskDetailView({
       setNoteContent("");
       setShowNewNoteAttachment(false);
       invalidateAll();
-      toast.show("Attachment added", { variant: "success" });
+      toast.show(t("detail.attachmentAdded"), { variant: "success" });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -503,11 +507,13 @@ export function TaskDetailView({
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Copy task key ${task.key}`}
+            accessibilityLabel={t("detail.copyTaskKey", { key: task.key })}
             onPress={async () => {
               try {
                 await copyText(task.key);
-                toast.show(`Copied ${task.key}`, { variant: "success" });
+                toast.show(t("detail.copiedKey", { key: task.key }), {
+                  variant: "success",
+                });
               } catch {}
             }}
             style={{
@@ -521,7 +527,7 @@ export function TaskDetailView({
           </Pressable>
           {task.parentTaskId ? (
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-              Sub-task
+              {t("detail.subTaskBadge")}
             </Text>
           ) : null}
         </View>
@@ -540,7 +546,7 @@ export function TaskDetailView({
                 }}
               >
                 <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>
-                  Accept idea
+                  {t("detail.acceptIdea")}
                 </Text>
               </Pressable>}
               <Pressable
@@ -556,7 +562,7 @@ export function TaskDetailView({
                 }}
               >
                 <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "500" }}>
-                  Dismiss
+                  {t("common.dismiss")}
                 </Text>
               </Pressable>
             </>
@@ -576,17 +582,19 @@ export function TaskDetailView({
           >
             <Icon name="Pencil" size={12} color={theme.colors.foreground} />
             <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "500" }}>
-              {editingHeader ? "Cancel" : "Edit"}
+              {editingHeader ? t("common.cancel") : t("common.edit")}
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Delete ${task.key}`}
+            accessibilityLabel={t("detail.deleteTask", { key: task.key })}
             onPress={async () => {
               try {
                 await deleteTask({ taskId: task.id });
                 invalidateAll();
-                toast.show(`Deleted ${task.key}`, { variant: "info" });
+                toast.show(t("detail.deletedTask", { key: task.key }), {
+                  variant: "info",
+                });
                 onClose?.();
               } catch (error) {
                 toast.error(
@@ -606,7 +614,7 @@ export function TaskDetailView({
           {onClose ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close task details"
+              accessibilityLabel={t("detail.closeDetails")}
               onPress={onClose}
               style={{
                 paddingHorizontal: 8,
@@ -655,12 +663,12 @@ export function TaskDetailView({
           }}
         >
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontWeight: "600" }}>
-            TITLE
+            {t("detail.fieldTitle")}
           </Text>
           <TextInput
             value={titleDraft}
             onChangeText={setTitleDraft}
-            placeholder="Task title"
+            placeholder={t("detail.titlePlaceholder")}
             placeholderTextColor={theme.colors.foregroundMuted}
             style={{
               paddingHorizontal: 10,
@@ -673,13 +681,13 @@ export function TaskDetailView({
             }}
           />
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontWeight: "600" }}>
-            DESCRIPTION (MARKDOWN)
+            {t("detail.fieldDescription")}
           </Text>
           <TextInput
             value={descriptionDraft}
             onChangeText={setDescriptionDraft}
             multiline
-            placeholder="Describe context, acceptance criteria, and links…"
+            placeholder={t("detail.descriptionPlaceholder")}
             placeholderTextColor={theme.colors.foregroundMuted}
             style={{
               minHeight: 96,
@@ -693,7 +701,7 @@ export function TaskDetailView({
             }}
           />
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontWeight: "600" }}>
-            DUE DATE (YYYY-MM-DD)
+            {t("detail.fieldDueDate")}
           </Text>
           <TextInput
             value={dueDraft}
@@ -721,7 +729,7 @@ export function TaskDetailView({
               }}
             >
               <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>
-                Cancel
+                {t("common.cancel")}
               </Text>
             </Pressable>
             <Pressable
@@ -741,7 +749,7 @@ export function TaskDetailView({
                   fontWeight: "600",
                 }}
               >
-                Save Changes
+                {t("common.saveChanges")}
               </Text>
             </Pressable>
           </View>
@@ -778,7 +786,7 @@ export function TaskDetailView({
                 lineHeight: 20,
               }}
             >
-              {task.description.trim() || "No description provided. Press Edit to add one."}
+              {task.description.trim() || t("detail.noDescription")}
             </Text>
           </View>
         </View>
@@ -797,11 +805,13 @@ export function TaskDetailView({
       >
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           <MenuButton
-            accessibilityLabel={`Status, ${STATUS_LABELS[task.status]}`}
+            accessibilityLabel={t("detail.statusA11y", {
+              label: statusLabel(t, task.status),
+            })}
             items={() =>
               TASK_STATUSES.map((status) => ({
                 key: status,
-                label: STATUS_LABELS[status],
+                label: statusLabel(t, status),
                 icon: <StatusIcon status={status} theme={theme} size={12} />,
                 selected: task.status === status,
                 onSelect: () => {
@@ -812,16 +822,18 @@ export function TaskDetailView({
             style={propertyStyle}
           >
             <StatusIcon status={task.status} theme={theme} size={12} />
-            <Text style={propertyTextStyle}>{STATUS_LABELS[task.status]}</Text>
+            <Text style={propertyTextStyle}>{statusLabel(t, task.status)}</Text>
             <Icon name="ChevronDown" size={11} color={theme.colors.foregroundMuted} />
           </MenuButton>
 
           <MenuButton
-            accessibilityLabel={`Priority, ${PRIORITY_LABELS[task.priority]}`}
+            accessibilityLabel={t("detail.priorityA11y", {
+              label: priorityLabel(t, task.priority),
+            })}
             items={() =>
               TASK_PRIORITIES.map((priority) => ({
                 key: priority,
-                label: PRIORITY_LABELS[priority],
+                label: priorityLabel(t, priority),
                 icon: <PriorityIcon priority={priority} theme={theme} size={12} />,
                 selected: task.priority === priority,
                 onSelect: () => {
@@ -834,13 +846,15 @@ export function TaskDetailView({
             style={propertyStyle}
           >
             <PriorityIcon priority={task.priority} theme={theme} size={12} />
-            <Text style={propertyTextStyle}>{PRIORITY_LABELS[task.priority]}</Text>
+            <Text style={propertyTextStyle}>{priorityLabel(t, task.priority)}</Text>
             <Icon name="ChevronDown" size={11} color={theme.colors.foregroundMuted} />
           </MenuButton>
 
           {currentProject && currentProject.stages.length > 0 ? (
             <MenuButton
-              accessibilityLabel={`Stage, ${task.stage ?? "None"}`}
+              accessibilityLabel={t("detail.stageA11y", {
+                label: task.stage ?? t("common.none"),
+              })}
               items={() =>
                 [
                   null,
@@ -850,7 +864,7 @@ export function TaskDetailView({
                     : []),
                 ].map((stage) => ({
                   key: stage ?? "",
-                  label: stage ?? "No stage",
+                  label: stage ?? t("board.noStage"),
                   selected: task.stage === stage,
                   onSelect: () => {
                     if (task.stage !== stage) void handleQuickUpdate({ stage });
@@ -860,7 +874,7 @@ export function TaskDetailView({
               style={propertyStyle}
             >
               <Icon name="Layers" size={12} color={theme.colors.foregroundMuted} />
-              <Text style={propertyTextStyle}>{task.stage ?? "No stage"}</Text>
+              <Text style={propertyTextStyle}>{task.stage ?? t("board.noStage")}</Text>
               <Icon name="ChevronDown" size={11} color={theme.colors.foregroundMuted} />
             </MenuButton>
           ) : null}
@@ -869,7 +883,7 @@ export function TaskDetailView({
         {projectLabels.length > 0 ? (
           <View style={{ gap: 6 }}>
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontWeight: "600" }}>
-              LABELS
+              {t("detail.labelsHeading")}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {projectLabels.map((label) => {
@@ -899,12 +913,12 @@ export function TaskDetailView({
           }}
         >
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-            Due: {task.dueDate ?? "None"}
+            {t("detail.duePrefix", { date: task.dueDate ?? t("common.none") })}
           </Text>
           {projects.length > 1 ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-                Move to:
+                {t("detail.moveToPrefix")}
               </Text>
               {projects
                 .filter((p) => p.id !== task.projectId)
@@ -923,7 +937,7 @@ export function TaskDetailView({
                           return;
                         }
                         invalidateAll();
-                        toast.show(`Moved to ${res.task.key}`, {
+                        toast.show(t("detail.movedToKey", { key: res.task.key }), {
                           variant: "success",
                         });
                         onSelectTaskKey?.(res.task.key);
@@ -977,7 +991,7 @@ export function TaskDetailView({
                 fontWeight: "700",
               }}
             >
-              Delegate to Agent
+              {t("detail.delegateTitle")}
             </Text>
           </View>
           {onOpenManagePresets ? (
@@ -992,7 +1006,7 @@ export function TaskDetailView({
               }}
             >
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-                Manage Presets
+                {t("detail.managePresets")}
               </Text>
             </Pressable>
           ) : null}
@@ -1037,8 +1051,10 @@ export function TaskDetailView({
 
         {liveSessions.length > 0 ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>Send to</Text>
-            {[{ threadId: null as string | null, title: "New agent" }, ...liveSessions].map((target) => {
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+              {t("detail.sendTo")}
+            </Text>
+            {[{ threadId: null as string | null, title: t("detail.newAgent") }, ...liveSessions].map((target) => {
               const active = target.threadId === delegateTarget;
               return (
                 <Pressable
@@ -1067,7 +1083,7 @@ export function TaskDetailView({
         <TextInput
           value={extraInstructions}
           onChangeText={setExtraInstructions}
-          placeholder="Optional extra dispatch instructions…"
+          placeholder={t("detail.extraInstructionsPlaceholder")}
           placeholderTextColor={theme.colors.foregroundMuted}
           style={{
             paddingHorizontal: 10,
@@ -1103,8 +1119,12 @@ export function TaskDetailView({
             }}
           >
             {delegateTarget
-              ? delegating ? "Handing over…" : "Hand to this session"
-              : delegating ? "Dispatching Worker Agent…" : "Dispatch Worker Agent"}
+              ? delegating
+                ? t("detail.handingOver")
+                : t("detail.handToSession")
+              : delegating
+                ? t("detail.dispatchingAgent")
+                : t("detail.dispatchAgent")}
           </Text>
         </Pressable>
       </View>
@@ -1128,7 +1148,7 @@ export function TaskDetailView({
               fontWeight: "700",
             }}
           >
-            Sub-tasks ({subtasks.length})
+            {t("detail.subtasksTitle", { count: subtasks.length })}
           </Text>
 
           {subtasks.map((sub) => (
@@ -1194,7 +1214,7 @@ export function TaskDetailView({
             <TextInput
               value={newSubtaskTitle}
               onChangeText={setNewSubtaskTitle}
-              placeholder="Add a sub-task…"
+              placeholder={t("detail.addSubtaskPlaceholder")}
               placeholderTextColor={theme.colors.foregroundMuted}
               onSubmitEditing={() => void handleCreateSubtask()}
               style={{
@@ -1224,7 +1244,7 @@ export function TaskDetailView({
                   fontWeight: "600",
                 }}
               >
-                + Add
+                {t("common.add")}
               </Text>
             </Pressable>
           </View>
@@ -1256,7 +1276,7 @@ export function TaskDetailView({
               fontWeight: "700",
             }}
           >
-            Worker Threads ({taskThreads.length})
+            {t("detail.workerThreadsTitle", { count: taskThreads.length })}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -1269,7 +1289,7 @@ export function TaskDetailView({
             }}
           >
             <Text style={{ color: theme.colors.foreground, fontSize: 11 }}>
-              {showAttachAgent ? "Close" : "+ Attach Agent"}
+              {showAttachAgent ? t("common.close") : t("detail.attachAgent")}
             </Text>
           </Pressable>
         </View>
@@ -1286,7 +1306,7 @@ export function TaskDetailView({
             <TextInput
               value={agentSearchQuery}
               onChangeText={setAgentSearchQuery}
-              placeholder="Search running or idle Paseo agents…"
+              placeholder={t("detail.searchAgentsPlaceholder")}
               placeholderTextColor={theme.colors.foregroundMuted}
               style={{
                 paddingHorizontal: 10,
@@ -1309,7 +1329,7 @@ export function TaskDetailView({
                     });
                     setShowAttachAgent(false);
                     invalidateAll();
-                    toast.show("Attached agent to task", {
+                    toast.show(t("detail.attachedAgent"), {
                       variant: "success",
                     });
                   } catch (error) {
@@ -1353,8 +1373,7 @@ export function TaskDetailView({
 
         {taskThreads.length === 0 ? (
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-            No agent threads attached yet. Dispatch a preset above or run{" "}
-            paseo-tasks attach {task.key}.
+            {t("detail.noThreadsYet", { key: task.key })}
           </Text>
         ) : (
           taskThreads.map((tt) => (
@@ -1422,7 +1441,7 @@ export function TaskDetailView({
                           fontWeight: "600",
                         }}
                       >
-                        Open Agent
+                        {t("detail.openAgent")}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -1445,7 +1464,7 @@ export function TaskDetailView({
                           fontSize: 11,
                         }}
                       >
-                        Workspace
+                        {t("detail.workspace")}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -1458,7 +1477,9 @@ export function TaskDetailView({
                           threadId: tt.threadId,
                         });
                         invalidateAll();
-                        toast.show("Detached agent", { variant: "info" });
+                        toast.show(t("detail.detachedAgent"), {
+                          variant: "info",
+                        });
                       } catch (error) {
                         toast.error(
                           error instanceof Error
@@ -1480,7 +1501,7 @@ export function TaskDetailView({
                         fontSize: 11,
                       }}
                     >
-                      Detach
+                      {t("detail.detach")}
                     </Text>
                   </Pressable>
                 </View>
@@ -1554,7 +1575,7 @@ export function TaskDetailView({
               fontWeight: "700",
             }}
           >
-            Attachments ({attachments.length})
+            {t("detail.attachmentsTitle", { count: attachments.length })}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -1567,7 +1588,9 @@ export function TaskDetailView({
             }}
           >
             <Text style={{ color: theme.colors.foreground, fontSize: 11 }}>
-              {showNewNoteAttachment ? "Cancel" : "+ Add Artifact"}
+              {showNewNoteAttachment
+                ? t("common.cancel")
+                : t("detail.addArtifact")}
             </Text>
           </Pressable>
         </View>
@@ -1584,7 +1607,7 @@ export function TaskDetailView({
             <TextInput
               value={noteFileName}
               onChangeText={setNoteFileName}
-              placeholder="Filename (e.g. spec.md)"
+              placeholder={t("detail.filenamePlaceholder")}
               placeholderTextColor={theme.colors.foregroundMuted}
               style={{
                 paddingHorizontal: 10,
@@ -1599,7 +1622,7 @@ export function TaskDetailView({
               value={noteContent}
               onChangeText={setNoteContent}
               multiline
-              placeholder="Paste artifact content…"
+              placeholder={t("detail.artifactPlaceholder")}
               placeholderTextColor={theme.colors.foregroundMuted}
               style={{
                 minHeight: 70,
@@ -1630,7 +1653,7 @@ export function TaskDetailView({
                   fontWeight: "600",
                 }}
               >
-                Save Attachment
+                {t("detail.saveAttachment")}
               </Text>
             </Pressable>
           </View>
@@ -1638,8 +1661,7 @@ export function TaskDetailView({
 
         {attachments.length === 0 ? (
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-            No files attached. Agents can attach files with paseo-tasks
-            attachment add {task.key} --file ./path.
+            {t("detail.noAttachmentsYet", { key: task.key })}
           </Text>
         ) : (
           attachments.map((att) => (
@@ -1682,7 +1704,7 @@ export function TaskDetailView({
                     await copyText(
                       attachmentGetCommand(att.id, att.fileName),
                     );
-                    toast.show("Copied CLI download command", {
+                    toast.show(t("detail.copiedCli"), {
                       variant: "success",
                     });
                   } catch {}
@@ -1695,7 +1717,7 @@ export function TaskDetailView({
                 }}
               >
                 <Text style={{ color: theme.colors.foreground, fontSize: 11 }}>
-                  Copy CLI
+                  {t("detail.copyCli")}
                 </Text>
               </Pressable>
               <Pressable
@@ -1710,7 +1732,7 @@ export function TaskDetailView({
                     return;
                   }
                   invalidateAll();
-                  toast.show("Attachment removed", { variant: "info" });
+                  toast.show(t("detail.attachmentRemoved"), { variant: "info" });
                 }}
                 style={{
                   paddingHorizontal: 6,
@@ -1748,7 +1770,7 @@ export function TaskDetailView({
             fontWeight: "700",
           }}
         >
-          Activity & Comments ({comments.length})
+          {t("detail.activityTitle", { count: comments.length })}
         </Text>
 
         {comments.map((comment) => {
@@ -1805,7 +1827,7 @@ export function TaskDetailView({
                         fontWeight: "600",
                       }}
                     >
-                      · Notified agent
+                      {t("detail.notifiedAgentTag")}
                     </Text>
                   ) : null}
                 </View>
@@ -1816,7 +1838,7 @@ export function TaskDetailView({
                     fontSize: 11,
                   }}
                 >
-                  {formatRelativeTime(comment.createdAt)}
+                  {formatRelativeTime(comment.createdAt, t)}
                 </Text>
               </View>
               <Text
@@ -1841,7 +1863,7 @@ export function TaskDetailView({
             value={commentDraft}
             onChangeText={setCommentDraft}
             multiline
-            placeholder="Leave a Markdown comment…"
+            placeholder={t("detail.commentPlaceholder")}
             placeholderTextColor={theme.colors.foregroundMuted}
             style={{
               minHeight: 72,
@@ -1908,8 +1930,10 @@ export function TaskDetailView({
                 }}
               >
                 {notifyTargetThreadId
-                  ? `Notify last responding agent (${notifyTargetLabel})`
-                  : "Notify last responding agent (no agent attached yet)"}
+                  ? t("detail.notifyAgentWithTarget", {
+                      target: notifyTargetLabel ?? "",
+                    })
+                  : t("detail.notifyAgentNoTarget")}
               </Text>
             </Pressable>
 
@@ -1932,7 +1956,9 @@ export function TaskDetailView({
                   fontWeight: "700",
                 }}
               >
-                {postingComment ? "Posting…" : "Comment"}
+                {postingComment
+                  ? t("detail.posting")
+                  : t("detail.commentButton")}
               </Text>
             </Pressable>
           </View>
@@ -1955,6 +1981,7 @@ function AcceptIntoProject({
   projects: Project[];
   onAccepted: (key: string) => void;
 }) {
+  const { t } = useT();
   const toast = useToast();
   const moveTaskToProject = useRpc(moveTaskToProjectRpc);
   const updateTask = useRpc(updateTaskRpc);
@@ -1979,7 +2006,9 @@ function AcceptIntoProject({
           linkedBbProjectId: task.sourceBbProjectId,
         });
       }
-      toast.show(`Accepted as ${moved.task.key}`, { variant: "success" });
+      toast.show(t("detail.acceptedAs", { key: moved.task.key }), {
+        variant: "success",
+      });
       onAccepted(moved.task.key);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -2007,7 +2036,7 @@ function AcceptIntoProject({
       }}
     >
       <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "600" }}>
-        Accept into
+        {t("detail.acceptInto")}
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {projects.map((p) => (
@@ -2047,7 +2076,7 @@ function AcceptIntoProject({
             ) : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>
-            Send future work from this folder to {target!.prefix}
+            {t("detail.linkFolderToProject", { prefix: target!.prefix })}
           </Text>
         </Pressable>
       ) : null}
@@ -2065,7 +2094,9 @@ function AcceptIntoProject({
         }}
       >
         <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>
-          {target ? `Accept into ${target.prefix}` : "Accept"}
+          {target
+            ? t("detail.acceptIntoPrefix", { prefix: target.prefix })
+            : t("common.accept")}
         </Text>
       </Pressable>
     </View>
@@ -2085,6 +2116,7 @@ function WaitingOnYou({
   openAgent?: (input: { readonly agentId: string }) => void;
   openWorkspace?: (input: { readonly workspaceId: string }) => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const listWaiting = useRpc(listWaitingRpc);
   const waitingQuery = useQuery({
@@ -2098,7 +2130,7 @@ function WaitingOnYou({
   return (
     <View style={{ padding: 12, borderRadius: 10, backgroundColor: theme.colors.surface1, gap: 12 }}>
       <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>
-        Waiting on you
+        {t("detail.waitingOnYou")}
       </Text>
       {requests.map((request) => (
         <WaitingRequestBlock
@@ -2130,6 +2162,7 @@ function WaitingRequestBlock({
   openWorkspace?: (input: { readonly workspaceId: string }) => void;
   onDone: () => void;
 }) {
+  const { t } = useT();
   const toast = useToast();
   const answerWaiting = useRpc(answerWaitingRpc);
   const [picked, setPicked] = useState<Record<string, string[]>>({});
@@ -2161,8 +2194,8 @@ function WaitingRequestBlock({
         ...input,
         message: trimmed || undefined,
       });
-      if (result.alreadyAnswered) toast.show("Already answered", { variant: "info" });
-      else if (!result.ok) throw new Error(result.error ?? "Could not send the answer");
+      if (result.alreadyAnswered) toast.show(t("detail.alreadyAnswered"), { variant: "info" });
+      else if (!result.ok) throw new Error(result.error ?? t("detail.couldNotSendAnswer"));
       onDone();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -2228,7 +2261,7 @@ function WaitingRequestBlock({
             accessibilityRole="link"
             onPress={() => openWorkspace({ workspaceId: request.workspaceId! })}
           >
-            <Text style={link}>View progress</Text>
+            <Text style={link}>{t("playbook.viewProgress")}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -2236,10 +2269,12 @@ function WaitingRequestBlock({
       {isStopped ? (
         <View style={{ gap: 4 }}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-            Stopped {formatRelativeTime(request.title)}. Nothing has moved since. Last message:
+            {t("detail.stoppedSince", {
+              time: formatRelativeTime(request.title, t),
+            })}
           </Text>
           <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>
-            {request.description || "No message."}
+            {request.description || t("detail.noMessage")}
           </Text>
         </View>
       ) : isQuestion ? (
@@ -2285,7 +2320,11 @@ function WaitingRequestBlock({
         value={comment}
         onChangeText={setComment}
         multiline
-        placeholder={isStopped ? "Reply to the agent" : "Comment"}
+        placeholder={
+          isStopped
+            ? t("detail.replyToAgentPlaceholder")
+            : t("detail.commentInputPlaceholder")
+        }
         placeholderTextColor={theme.colors.foregroundMuted}
         style={{
           minHeight: 36,
@@ -2303,15 +2342,15 @@ function WaitingRequestBlock({
         {isStopped ? (
           <>
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => void putOnHold()} style={button(false)}>
-              <Text style={buttonText(false)}>Put on hold</Text>
+              <Text style={buttonText(false)}>{t("detail.putOnHold")}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={!trimmed || busy} onPress={() => void send({})} style={{ ...button(true), opacity: trimmed && !busy ? 1 : 0.5 }}>
-              <Text style={buttonText(true)}>Send</Text>
+              <Text style={buttonText(true)}>{t("common.send")}</Text>
             </Pressable>
           </>
         ) : isQuestion ? (
           <Pressable accessibilityRole="button" disabled={!canSend || busy} onPress={sendAnswers} style={{ ...button(true), opacity: canSend && !busy ? 1 : 0.5 }}>
-            <Text style={buttonText(true)}>Send</Text>
+            <Text style={buttonText(true)}>{t("common.send")}</Text>
           </Pressable>
         ) : request.actions.length > 0 ? (
           request.actions.map((action) => (
@@ -2328,10 +2367,10 @@ function WaitingRequestBlock({
         ) : (
           <>
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => void send({ behavior: "deny" })} style={button(false)}>
-              <Text style={buttonText(false)}>Deny</Text>
+              <Text style={buttonText(false)}>{t("common.deny")}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => void send({ behavior: "allow" })} style={button(true)}>
-              <Text style={buttonText(true)}>Allow</Text>
+              <Text style={buttonText(true)}>{t("common.allow")}</Text>
             </Pressable>
           </>
         )}
@@ -2351,6 +2390,7 @@ function PlaybookProgress({
   taskId: string;
   openWorkspace?: (input: { readonly workspaceId: string }) => void;
 }) {
+  const { t } = useT();
   const playbookStages = useRpc(playbookStagesRpc);
   const stageQuery = useQuery({
     queryKey: ["tasks", "playbookStages", taskId],
@@ -2365,7 +2405,9 @@ function PlaybookProgress({
       <PlaybookStageLine stage={stage} theme={theme} />
       {openWorkspace && stage.workspaceId ? (
         <Pressable accessibilityRole="link" onPress={() => openWorkspace({ workspaceId: stage.workspaceId! })}>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>View progress</Text>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+            {t("playbook.viewProgress")}
+          </Text>
         </Pressable>
       ) : null}
     </View>

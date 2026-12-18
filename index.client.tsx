@@ -16,6 +16,7 @@ import {
 } from "./shared/contract";
 import { transformAssistantTaskDirectives } from "./shared/directive";
 import { AdoptPicker, setAdoptClient, SuggestionPopover } from "./client/adopt";
+import { label, setI18nClient, tStatic } from "./client/i18n";
 import {
   TaskAgentPanel,
   TasksScreen,
@@ -56,25 +57,29 @@ function SuggestionIcon({ theme, size }: PluginButtonIconProps) {
 }
 
 export default function contribute(client: PluginClientContext) {
+  setI18nClient(client);
   setAdoptClient(client);
 
   // 1. Main Screen & Sidebar Header Item
   client.addScreen({
     id: "main",
-    title: (params) => (params.taskKey ? `Tasks · ${params.taskKey}` : "Tasks"),
+    title: (params) =>
+      params.taskKey
+        ? `${tStatic("common.tasks")} · ${params.taskKey}`
+        : tStatic("common.tasks"),
     Component: TasksScreen,
   });
 
   client.addSidebarHeaderItem({
     id: "tasks",
-    title: "Tasks",
+    title: label("common.tasks"),
     Component: TasksSidebarItem,
   });
 
   // 2. Workspace & Agent Panels
   client.addWorkspacePanel({
     id: "tasks-board",
-    title: "Tasks",
+    title: label("common.tasks"),
     icon: "ListTodo",
     context: "workspace",
     locations: ["workspace", "explorer"],
@@ -83,7 +88,7 @@ export default function contribute(client: PluginClientContext) {
 
   client.addWorkspacePanel({
     id: "task-detail",
-    title: "Task",
+    title: label("common.task"),
     icon: "ListTodo",
     context: "agent",
     locations: ["workspace", "explorer"],
@@ -93,13 +98,18 @@ export default function contribute(client: PluginClientContext) {
   // 3. Settings Screen
   client.addSettingsScreen({
     id: "preferences",
-    title: "Tasks",
+    title: label("common.tasks"),
     icon: "ListTodo",
     Component: TasksSettingsScreen,
   });
 
   // 4. Composer Attachment Source (@ / + picker)
-  client.addAttachmentSource(tasksAttachmentSource);
+  client.addAttachmentSource({
+    ...tasksAttachmentSource,
+    title: label("common.task"),
+    pickerTitle: label("commands.attachPickerTitle"),
+    searchPlaceholder: label("commands.attachSearchPlaceholder"),
+  });
 
   // 5. Timeline Transformer & Renderers for ::task{key="PROD-1"}
   client.addTimelineTransformer({
@@ -134,8 +144,8 @@ export default function contribute(client: PluginClientContext) {
   // 6. Slash Commands
   client.addSlashCommand({
     name: "tasks",
-    description: "Open Paseo Tasks board or a specific task key (e.g. /tasks PROD-1)",
-    argumentHint: "[TASK-KEY]",
+    description: label("commands.slashTasksDesc"),
+    argumentHint: label("commands.slashTasksHint"),
     context: "workspace",
     onSubmit({ args, openScreen }) {
       const trimmed = args.trim().toUpperCase();
@@ -149,7 +159,7 @@ export default function contribute(client: PluginClientContext) {
 
   client.addSlashCommand({
     name: "task-panel",
-    description: "Open the Task inspector panel beside this agent",
+    description: label("commands.slashPanelDesc"),
     argumentHint: "",
     context: "agent",
     onSubmit({ openPanel }) {
@@ -160,9 +170,9 @@ export default function contribute(client: PluginClientContext) {
   // 7. Command Center Items
   client.addCommandCenterItem({
     id: "open-tasks",
-    title: "Tasks: Open Board & List",
+    title: label("commands.cmdOpenBoard"),
     icon: "ListTodo",
-    keywords: ["tasks", "kanban", "board", "linear", "tracker", "delegate"],
+    keywords: ["tasks", "kanban", "board", "linear", "tracker", "delegate", "任务", "看板"],
     context: "global",
     onSelect({ openScreen }) {
       openScreen({ screenId: "main" });
@@ -171,9 +181,9 @@ export default function contribute(client: PluginClientContext) {
 
   client.addCommandCenterItem({
     id: "open-workspace-tasks",
-    title: "Tasks: Open Workspace Board Panel",
+    title: label("commands.cmdOpenWorkspacePanel"),
     icon: "ListTodo",
-    keywords: ["tasks", "board", "panel", "kanban"],
+    keywords: ["tasks", "board", "panel", "kanban", "任务", "看板"],
     context: "workspace",
     onSelect({ openPanel }) {
       openPanel("tasks-board");
@@ -182,9 +192,9 @@ export default function contribute(client: PluginClientContext) {
 
   client.addCommandCenterItem({
     id: "open-agent-task",
-    title: "Tasks: Open Agent Task Inspector",
+    title: label("commands.cmdOpenAgentPanel"),
     icon: "ListTodo",
-    keywords: ["task", "agent", "delegate", "thread"],
+    keywords: ["task", "agent", "delegate", "thread", "任务", "详情"],
     context: "agent",
     onSelect({ openPanel }) {
       openPanel("task-detail");
@@ -193,9 +203,9 @@ export default function contribute(client: PluginClientContext) {
 
   client.addCommandCenterItem({
     id: "seed-demo-tasks",
-    title: "Tasks: Seed Sample Projects & Tasks",
+    title: label("commands.cmdSeedDemo"),
     icon: "Sparkles",
-    keywords: ["tasks", "seed", "demo", "sample"],
+    keywords: ["tasks", "seed", "demo", "sample", "任务", "示例"],
     context: "global",
     async onSelect({ rpc, openScreen }) {
       await rpc(seedDemoRpc, {});
@@ -221,7 +231,10 @@ export default function contribute(client: PluginClientContext) {
       visible: true,
       title: ideas.map((task) => task.title).join("\n"),
       icon: SuggestionIcon,
-      label: ideas.length === 1 ? "1 suggestion" : `${ideas.length} suggestions`,
+      label:
+        ideas.length === 1
+          ? tStatic("commands.pillOneSuggestion")
+          : tStatic("commands.pillManySuggestions", { count: ideas.length }),
       behavior: {
         kind: "popover",
         Content: ({ theme, close }) => (
@@ -280,7 +293,7 @@ export default function contribute(client: PluginClientContext) {
         workspaceId,
         agentId,
         button: {
-          title: "Suggested task",
+          title: tStatic("commands.pillSuggestedTask"),
           icon: "Lightbulb",
           visible: false,
           behavior: { kind: "action", onPress() {} },
@@ -297,7 +310,7 @@ export default function contribute(client: PluginClientContext) {
         agentId,
         button: taskKey
           ? {
-              title: `Open task ${taskKey}`,
+              title: tStatic("commands.pillOpenTask", { key: taskKey }),
               icon: "ListTodo",
               label: taskKey,
               behavior: {
@@ -308,9 +321,9 @@ export default function contribute(client: PluginClientContext) {
               },
             }
           : {
-              title: "Add this session to a task",
+              title: tStatic("commands.pillAddSession"),
               icon: "ListTodo",
-              label: "Task",
+              label: tStatic("common.task"),
               behavior: {
                 kind: "popover",
                 Content: ({ theme, close }) => {
