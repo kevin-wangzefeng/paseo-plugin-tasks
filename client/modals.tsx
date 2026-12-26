@@ -638,9 +638,15 @@ export function ManageModal({
       }
       setPrefixDrafts(({ [project.id]: _, ...rest }) => rest);
       invalidateAll();
-      toast.show(`Renamed ${project.prefix} to ${res.project.prefix}`, {
-        variant: "success",
-      });
+      toast.show(
+        t("modals.prefixRenamed", {
+          from: project.prefix,
+          to: res.project.prefix,
+        }),
+        {
+          variant: "success",
+        },
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -931,7 +937,7 @@ export function ManageModal({
                           fontSize: 11,
                         }}
                       >
-                        Task prefix
+                        {t("modals.taskPrefixLabel")}
                       </Text>
                       <TextInput
                         value={prefixDrafts[p.id] ?? p.prefix}
@@ -969,7 +975,9 @@ export function ManageModal({
                             }}
                           >
                             {error ??
-                              `Keys using ${p.prefix} will stop resolving. Press Enter to rename.`}
+                              t("modals.prefixRenameWarning", {
+                                prefix: p.prefix,
+                              })}
                           </Text>
                         );
                       })()}

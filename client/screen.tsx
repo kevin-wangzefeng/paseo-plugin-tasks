@@ -153,7 +153,7 @@ function TasksBoardAndListShell({
     if (main) rememberProject(main.hostId, id);
   }
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(
-    () => (initialProjectId ? null : savedScreenState.selectedFolderId),
+    () => savedScreenState.selectedFolderId,
   );
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(
     () => initialTaskKey ?? savedScreenState.selectedTaskKey,
