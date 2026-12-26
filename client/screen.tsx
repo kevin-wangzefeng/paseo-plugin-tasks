@@ -85,6 +85,7 @@ interface SavedScreenState {
   initialized: boolean;
   hasCustomViewMode: boolean;
   selectedProjectId: string | null;
+  selectedFolderId: string | null;
   selectedTaskKey: string | null;
   viewMode: "board" | "list";
   groupBy: "status" | "stage";
@@ -101,6 +102,7 @@ const savedScreenState: SavedScreenState = {
   initialized: false,
   hasCustomViewMode: false,
   selectedProjectId: null,
+  selectedFolderId: null,
   selectedTaskKey: null,
   viewMode: "board",
   groupBy: "status",
@@ -150,6 +152,9 @@ function TasksBoardAndListShell({
     setProjectId(id);
     if (main) rememberProject(main.hostId, id);
   }
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(
+    () => (initialProjectId ? null : savedScreenState.selectedFolderId),
+  );
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(
     () => initialTaskKey ?? savedScreenState.selectedTaskKey,
   );
@@ -191,6 +196,7 @@ function TasksBoardAndListShell({
 
   useEffect(() => {
     savedScreenState.initialized = true;
+    savedScreenState.selectedFolderId = selectedFolderId;
     savedScreenState.selectedTaskKey = selectedTaskKey;
     savedScreenState.viewMode = viewMode;
     savedScreenState.groupBy = groupBy;
@@ -202,6 +208,7 @@ function TasksBoardAndListShell({
     savedScreenState.sortBy = sortBy;
     savedScreenState.detailPaneWidth = detailPaneWidth;
   }, [
+    selectedFolderId,
     selectedTaskKey,
     viewMode,
     groupBy,
@@ -264,6 +271,7 @@ function TasksBoardAndListShell({
     if (
       !savedScreenState.initialized &&
       !selectedProjectId &&
+      !selectedFolderId &&
       linkedPaseoProjectId &&
       projects.length > 0
     ) {
@@ -272,7 +280,28 @@ function TasksBoardAndListShell({
       );
       if (match) setProjectId(match.id);
     }
-  }, [linkedPaseoProjectId, projects, selectedProjectId]);
+  }, [linkedPaseoProjectId, projects, selectedProjectId, selectedFolderId]);
+
+  const folderById = useMemo(
+    () => new Map(folders.map((f) => [f.id, f])),
+    [folders],
+  );
+  const currentFolder =
+    selectedFolderId && !selectedProjectId && !needsYou
+      ? folderById.get(selectedFolderId) ?? null
+      : null;
+  const folderProjectIds = useMemo(() => {
+    if (!selectedFolderId) return null;
+    return new Set(
+      projects.filter((p) => p.folderId === selectedFolderId).map((p) => p.id),
+    );
+  }, [projects, selectedFolderId]);
+
+  useEffect(() => {
+    if (selectedFolderId && !foldersQuery.isLoading && !folderById.has(selectedFolderId)) {
+      setSelectedFolderId(null);
+    }
+  }, [selectedFolderId, foldersQuery.isLoading, folderById]);
 
   const tasksQuery = useQuery({
     enabled,
@@ -283,7 +312,6 @@ function TasksBoardAndListShell({
       selectedProjectId,
       activeOnly,
       priorityFilter,
-      labelFilter,
       searchQuery,
       sortBy,
     ],
@@ -293,14 +321,12 @@ function TasksBoardAndListShell({
           ? {
               needsYou: true,
               ...(priorityFilter ? { priorities: [priorityFilter] } : {}),
-              ...(labelFilter ? { labelIds: [labelFilter] } : {}),
               ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
               limit: TASKS_PAGE_MAX_LIMIT,
             }
           : {
               ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
               ...(priorityFilter ? { priorities: [priorityFilter] } : {}),
-              ...(labelFilter ? { labelIds: [labelFilter] } : {}),
               activeOnly,
               parentTaskId: null,
               ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
@@ -337,12 +363,43 @@ function TasksBoardAndListShell({
     enabled: projects.length > 0,
   });
 
-  const tasks = useMemo(() => {
+  const showCompleted =
+    settings.status === "ready" ? settings.values.showCompletedInBoard : true;
+
+  const scopedTasks = useMemo(() => {
     const listed = tasksQuery.data?.tasks ?? [];
-    return needsYou
+    const sorted = needsYou
       ? [...listed].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       : listed;
-  }, [needsYou, tasksQuery.data]);
+    if (!needsYou && !selectedProjectId && folderProjectIds) {
+      return sorted.filter((t) => folderProjectIds.has(t.projectId));
+    }
+    return sorted;
+  }, [needsYou, tasksQuery.data, selectedProjectId, folderProjectIds]);
+
+  const countBaseTasks = useMemo(() => {
+    if (viewMode === "board" && !needsYou && !showCompleted) {
+      return scopedTasks.filter(
+        (t) => t.status !== "done" && t.status !== "canceled",
+      );
+    }
+    return scopedTasks;
+  }, [scopedTasks, viewMode, needsYou, showCompleted]);
+
+  const labelCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of countBaseTasks) {
+      for (const id of task.labelIds) {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [countBaseTasks]);
+
+  const tasks = useMemo(() => {
+    if (!labelFilter) return scopedTasks;
+    return scopedTasks.filter((t) => t.labelIds.includes(labelFilter));
+  }, [scopedTasks, labelFilter]);
   const playbookStages = useRpc(playbookStagesRpc);
   const taskIdsKey = tasks.map((t) => t.id).join(",");
   const stagesQuery = useQuery({
@@ -362,28 +419,29 @@ function TasksBoardAndListShell({
     if (selectedProjectId && !needsYou) {
       return all.filter((l) => l.projectId === selectedProjectId);
     }
+    if (folderProjectIds && !needsYou) {
+      return all.filter((l) => folderProjectIds.has(l.projectId));
+    }
     return all;
-  }, [labelById, selectedProjectId, needsYou]);
-  const activeLabel = labelFilter ? labelById.get(labelFilter) ?? null : null;
+  }, [labelById, selectedProjectId, folderProjectIds, needsYou]);
+  const showLabelProjectPrefix = useMemo(() => {
+    if (selectedProjectId && !needsYou) return false;
+    const distinctProjects = new Set(availableLabels.map((l) => l.projectId));
+    return distinctProjects.size > 1;
+  }, [availableLabels, selectedProjectId, needsYou]);
 
   useEffect(() => {
     if (!labelFilter) return;
     if (allLabelsQuery.isLoading) return;
-    const match = labelById.get(labelFilter);
-    if (
-      !match ||
-      (selectedProjectId && !needsYou && match.projectId !== selectedProjectId)
-    ) {
+    if (!availableLabels.some((l) => l.id === labelFilter)) {
       setLabelFilter(null);
     }
-  }, [labelFilter, labelById, allLabelsQuery.isLoading, selectedProjectId, needsYou]);
+  }, [labelFilter, availableLabels, allLabelsQuery.isLoading]);
   const currentProject =
     selectedProjectId && !needsYou
       ? projectById.get(selectedProjectId) ?? null
       : null;
 
-  const showCompleted =
-    settings.status === "ready" ? settings.values.showCompletedInBoard : true;
   const visibleStatuses = useMemo(
     () =>
       showCompleted
@@ -913,6 +971,7 @@ function TasksBoardAndListShell({
               accessibilityRole="button"
               onPress={() => {
                 selectProject(null);
+                setSelectedFolderId(null);
                 setActiveOnly(false);
                 setNeedsYou(false);
               }}
@@ -924,7 +983,10 @@ function TasksBoardAndListShell({
                 paddingVertical: 7,
                 borderRadius: 8,
                 backgroundColor:
-                  selectedProjectId === null && !activeOnly && !needsYou
+                  selectedProjectId === null &&
+                  selectedFolderId === null &&
+                  !activeOnly &&
+                  !needsYou
                     ? theme.colors.surface2
                     : "transparent",
               }}
@@ -940,7 +1002,10 @@ function TasksBoardAndListShell({
                     color: theme.colors.foreground,
                     fontSize: 13,
                     fontWeight:
-                      selectedProjectId === null && !activeOnly && !needsYou
+                      selectedProjectId === null &&
+                      selectedFolderId === null &&
+                      !activeOnly &&
+                      !needsYou
                         ? "700"
                         : "500",
                   }}
@@ -1059,32 +1124,75 @@ function TasksBoardAndListShell({
               const folderProjects = projects.filter(
                 (p) => p.folderId === folder.id,
               );
+              const folderActive =
+                selectedFolderId === folder.id &&
+                !selectedProjectId &&
+                !needsYou;
+              const folderTaskCount = folderProjects.reduce(
+                (acc, p) => acc + (summaryByProject.get(p.id)?.taskCount ?? 0),
+                0,
+              );
               return (
                 <View key={folder.id} style={{ gap: 2 }}>
-                  <View
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setSelectedFolderId(folder.id);
+                      selectProject(null);
+                      setNeedsYou(false);
+                    }}
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
-                      gap: 6,
+                      justifyContent: "space-between",
                       paddingHorizontal: 8,
-                      paddingVertical: 4,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                      backgroundColor: folderActive
+                        ? theme.colors.surface2
+                        : "transparent",
                     }}
                   >
-                    <Icon
-                      name="Folder"
-                      size={12}
-                      color={theme.colors.foregroundMuted}
-                    />
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        flex: 1,
+                      }}
+                    >
+                      <Icon
+                        name="Folder"
+                        size={12}
+                        color={
+                          folderActive
+                            ? theme.colors.foreground
+                            : theme.colors.foregroundMuted
+                        }
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          color: folderActive
+                            ? theme.colors.foreground
+                            : theme.colors.foregroundMuted,
+                          fontSize: 11,
+                          fontWeight: folderActive ? "700" : "600",
+                          flex: 1,
+                        }}
+                      >
+                        {folder.name}
+                      </Text>
+                    </View>
                     <Text
                       style={{
                         color: theme.colors.foregroundMuted,
                         fontSize: 11,
-                        fontWeight: "600",
                       }}
                     >
-                      {folder.name}
+                      {folderTaskCount}
                     </Text>
-                  </View>
+                  </Pressable>
                   {folderProjects.map((project) => {
                     const active =
                       selectedProjectId === project.id && !needsYou;
@@ -1095,6 +1203,7 @@ function TasksBoardAndListShell({
                         accessibilityRole="button"
                         onPress={() => {
                           selectProject(project.id);
+                          setSelectedFolderId(null);
                           setNeedsYou(false);
                         }}
                         style={{
@@ -1157,6 +1266,7 @@ function TasksBoardAndListShell({
                     accessibilityRole="button"
                     onPress={() => {
                       selectProject(project.id);
+                      setSelectedFolderId(null);
                       setNeedsYou(false);
                     }}
                     style={{
@@ -1289,6 +1399,12 @@ function TasksBoardAndListShell({
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {currentProject ? (
                 <ProjectDot color={currentProject.color} size={10} />
+              ) : currentFolder ? (
+                <Icon
+                  name="Folder"
+                  size={15}
+                  color={theme.colors.foregroundMuted}
+                />
               ) : null}
               <Text
                 style={{
@@ -1301,7 +1417,9 @@ function TasksBoardAndListShell({
                   ? t("nav.needsYou")
                   : currentProject
                     ? `${currentProject.prefix} · ${currentProject.name}`
-                    : t("common.allTasks")}
+                    : currentFolder
+                      ? currentFolder.name
+                      : t("common.allTasks")}
               </Text>
               {currentProject?.linkedBbProjectId ? (
                 <View
@@ -1568,6 +1686,7 @@ function TasksBoardAndListShell({
                     accessibilityRole="button"
                     onPress={() => {
                       selectProject(p.id);
+                      setSelectedFolderId(null);
                       setNeedsYou(false);
                     }}
                     style={{
@@ -1691,63 +1810,32 @@ function TasksBoardAndListShell({
                 </Text>
               </MenuButton>
 
-              <MenuButton
-                accessibilityLabel={t("toolbar.filterByLabel")}
-                items={() => [
-                  {
-                    key: "all",
-                    label: t("toolbar.allLabels"),
-                    selected: labelFilter === null,
-                    onSelect: () => setLabelFilter(null),
-                  },
-                  ...availableLabels.map((l) => {
-                    const proj = projectById.get(l.projectId);
-                    const showPrefix = !selectedProjectId && proj;
-                    return {
-                      key: l.id,
-                      label: showPrefix ? `${proj.prefix} · ${l.name}` : l.name,
-                      icon: <ProjectDot color={l.color} size={8} />,
-                      selected: labelFilter === l.id,
-                      onSelect: () => setLabelFilter(l.id),
-                    };
-                  }),
-                  {
-                    key: "__manage_labels__",
-                    label: t("toolbar.manageLabels"),
-                    icon: (
-                      <Icon
-                        name="Settings"
-                        size={12}
-                        color={theme.colors.foregroundMuted}
-                      />
-                    ),
-                    onSelect: () => {
-                      setManageTab("projects");
-                      setManageOpen(true);
-                    },
-                  },
-                ]}
-                style={toolbarMenuStyle}
-              >
-                {activeLabel ? (
-                  <ProjectDot color={activeLabel.color} size={8} />
-                ) : (
+              {availableLabels.length === 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("toolbar.manageLabels")}
+                  onPress={() => {
+                    setManageTab("projects");
+                    setManageOpen(true);
+                  }}
+                  style={toolbarMenuStyle}
+                >
                   <Icon
                     name="Tag"
                     size={12}
                     color={theme.colors.foregroundMuted}
                   />
-                )}
-                <Text
-                  style={{
-                    color: theme.colors.foreground,
-                    fontSize: 11,
-                    fontWeight: activeLabel ? "700" : "500",
-                  }}
-                >
-                  {activeLabel ? activeLabel.name : t("toolbar.label")}
-                </Text>
-              </MenuButton>
+                  <Text
+                    style={{
+                      color: theme.colors.foreground,
+                      fontSize: 11,
+                      fontWeight: "500",
+                    }}
+                  >
+                    {t("toolbar.label")}
+                  </Text>
+                </Pressable>
+              ) : null}
 
               {needsYou ? null : (
                 <MenuButton
@@ -1780,6 +1868,141 @@ function TasksBoardAndListShell({
               )}
             </View>
           </View>
+
+          {/* Dedicated Label Chip Bar (shown when current project/folder has labels) */}
+          {availableLabels.length > 0 ? (
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("toolbar.allLabels")}
+                onPress={() => setLabelFilter(null)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 5,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor:
+                    labelFilter === null
+                      ? theme.colors.accent
+                      : theme.colors.surface2,
+                }}
+              >
+                <Text
+                  style={{
+                    color:
+                      labelFilter === null
+                        ? theme.colors.accentForeground
+                        : theme.colors.foreground,
+                    fontSize: 11,
+                    fontWeight: labelFilter === null ? "700" : "500",
+                  }}
+                >
+                  {t("toolbar.allLabels")}
+                </Text>
+                <Text
+                  style={{
+                    color:
+                      labelFilter === null
+                        ? theme.colors.accentForeground
+                        : theme.colors.foregroundMuted,
+                    fontSize: 10,
+                    fontWeight: "600",
+                  }}
+                >
+                  {countBaseTasks.length}
+                </Text>
+              </Pressable>
+
+              {availableLabels.map((l) => {
+                const selected = labelFilter === l.id;
+                const proj = projectById.get(l.projectId);
+                const chipName =
+                  showLabelProjectPrefix && proj
+                    ? `${proj.prefix} · ${l.name}`
+                    : l.name;
+                const count = labelCounts.get(l.id) ?? 0;
+                return (
+                  <Pressable
+                    key={l.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={chipName}
+                    onPress={() =>
+                      setLabelFilter((prev) => (prev === l.id ? null : l.id))
+                    }
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                      paddingHorizontal: 9,
+                      paddingVertical: 4,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: selected
+                        ? theme.colors.accent
+                        : theme.colors.border,
+                      backgroundColor: selected
+                        ? theme.colors.accent
+                        : theme.colors.surface2,
+                    }}
+                  >
+                    <ProjectDot color={l.color} size={8} />
+                    <Text
+                      style={{
+                        color: selected
+                          ? theme.colors.accentForeground
+                          : theme.colors.foreground,
+                        fontSize: 11,
+                        fontWeight: selected ? "700" : "500",
+                      }}
+                    >
+                      {chipName}
+                    </Text>
+                    <Text
+                      style={{
+                        color: selected
+                          ? theme.colors.accentForeground
+                          : theme.colors.foregroundMuted,
+                        fontSize: 10,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {count}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("toolbar.manageLabels")}
+                onPress={() => {
+                  setManageTab("projects");
+                  setManageOpen(true);
+                }}
+                style={{
+                  paddingHorizontal: 7,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: "transparent",
+                }}
+              >
+                <Icon
+                  name="Settings"
+                  size={12}
+                  color={theme.colors.foregroundMuted}
+                />
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {/* Empty State when no projects exist */}
@@ -2562,7 +2785,14 @@ function TasksBoardAndListShell({
       <NewTaskModal
         open={newTaskOpen}
         onOpenChange={setNewTaskOpen}
-        defaultProjectId={selectedProjectId ?? projects[0]?.id ?? null}
+        defaultProjectId={
+          selectedProjectId ??
+          (selectedFolderId
+            ? projects.find((p) => p.folderId === selectedFolderId)?.id
+            : null) ??
+          projects[0]?.id ??
+          null
+        }
         defaultStatus={newTaskDefaultStatus}
         theme={theme}
         onCreated={(taskKey) => setSelectedTaskKey(taskKey)}
