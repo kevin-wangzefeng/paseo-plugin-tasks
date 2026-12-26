@@ -65,6 +65,8 @@ export interface TaskDetailViewProps {
   taskKey: string;
   theme: PluginTheme;
   compact: boolean;
+  wide?: boolean;
+  onToggleWide?: () => void;
   onSelectTaskKey?: (taskKey: string) => void;
   onClose?: () => void;
   onOpenManagePresets?: () => void;
@@ -76,6 +78,8 @@ export function TaskDetailView({
   taskKey,
   theme,
   compact,
+  wide,
+  onToggleWide,
   onSelectTaskKey,
   onClose,
   onOpenManagePresets,
@@ -611,6 +615,27 @@ export function TaskDetailView({
           >
             <Icon name="Trash2" size={13} color={theme.colors.statusDanger} />
           </Pressable>
+          {onToggleWide ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                wide ? t("detail.collapseDetails") : t("detail.expandDetails")
+              }
+              onPress={onToggleWide}
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 5,
+                borderRadius: 7,
+                backgroundColor: theme.colors.surface2,
+              }}
+            >
+              <Icon
+                name={wide ? "Minimize2" : "Maximize2"}
+                size={13}
+                color={theme.colors.foreground}
+              />
+            </Pressable>
+          ) : null}
           {onClose ? (
             <Pressable
               accessibilityRole="button"
@@ -915,51 +940,69 @@ export function TaskDetailView({
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
             {t("detail.duePrefix", { date: task.dueDate ?? t("common.none") })}
           </Text>
-          {projects.length > 1 ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-                {t("detail.moveToPrefix")}
-              </Text>
-              {projects
-                .filter((p) => p.id !== task.projectId)
-                .map((p) => (
-                  <Pressable
-                    key={p.id}
-                    accessibilityRole="button"
-                    onPress={async () => {
-                      try {
-                        const res = await moveTaskToProject({
-                          taskId: task.id,
-                          projectId: p.id,
-                        });
-                        if (!res.ok) {
-                          toast.error(res.error.message);
-                          return;
+          {currentProject ? (
+            projects.length > 1 ? (
+              <MenuButton
+                accessibilityLabel={t("detail.projectA11y", {
+                  label: `${currentProject.name} (${currentProject.prefix})`,
+                })}
+                items={() =>
+                  projects.map((p) => ({
+                    key: p.id,
+                    label: `${p.name} (${p.prefix})`,
+                    icon: <ProjectDot color={p.color} size={8} />,
+                    selected: p.id === task.projectId,
+                    onSelect: () => {
+                      if (p.id === task.projectId) return;
+                      void (async () => {
+                        try {
+                          const res = await moveTaskToProject({
+                            taskId: task.id,
+                            projectId: p.id,
+                          });
+                          if (!res.ok) {
+                            toast.error(res.error.message);
+                            return;
+                          }
+                          invalidateAll();
+                          toast.show(
+                            t("detail.movedToKey", { key: res.task.key }),
+                            {
+                              variant: "success",
+                            },
+                          );
+                          onSelectTaskKey?.(res.task.key);
+                        } catch (error) {
+                          toast.error(
+                            error instanceof Error
+                              ? error.message
+                              : String(error),
+                          );
                         }
-                        invalidateAll();
-                        toast.show(t("detail.movedToKey", { key: res.task.key }), {
-                          variant: "success",
-                        });
-                        onSelectTaskKey?.(res.task.key);
-                      } catch (error) {
-                        toast.error(
-                          error instanceof Error ? error.message : String(error),
-                        );
-                      }
-                    }}
-                    style={{
-                      paddingHorizontal: 7,
-                      paddingVertical: 3,
-                      borderRadius: 6,
-                      backgroundColor: theme.colors.surface2,
-                    }}
-                  >
-                    <Text style={{ color: theme.colors.foreground, fontSize: 11 }}>
-                      {p.prefix}
-                    </Text>
-                  </Pressable>
-                ))}
-            </View>
+                      })();
+                    },
+                  }))
+                }
+                style={propertyStyle}
+              >
+                <ProjectDot color={currentProject.color} size={8} />
+                <Text style={propertyTextStyle} numberOfLines={1}>
+                  {currentProject.name} ({currentProject.prefix})
+                </Text>
+                <Icon
+                  name="ChevronDown"
+                  size={11}
+                  color={theme.colors.foregroundMuted}
+                />
+              </MenuButton>
+            ) : (
+              <View style={propertyStyle}>
+                <ProjectDot color={currentProject.color} size={8} />
+                <Text style={propertyTextStyle} numberOfLines={1}>
+                  {currentProject.name} ({currentProject.prefix})
+                </Text>
+              </View>
+            )
           ) : null}
         </View>
       </View>

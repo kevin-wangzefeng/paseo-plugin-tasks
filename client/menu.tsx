@@ -33,7 +33,7 @@ interface Rect {
   height: number;
 }
 
-const MENU_WIDTH = 190;
+const MENU_WIDTH = 220;
 const ITEM_HEIGHT = 32;
 
 const MenuContext = createContext<

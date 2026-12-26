@@ -13,7 +13,7 @@ import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/react-native"
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import {
   TASK_PRIORITIES,
   TASK_SORTS,
@@ -70,6 +70,48 @@ import {
 import { MenuButton, MenuProvider, type MenuItem } from "./menu";
 import { ManageModal, NewTaskModal } from "./modals";
 import { priorityLabel, sortLabel, statusLabel, useT } from "./i18n";
+import {
+  isInteractiveWebTarget,
+  startHorizontalDrag,
+  subscribeEscapeKey,
+} from "./web";
+
+const DETAIL_PANE_DEFAULT_WIDTH = 480;
+const DETAIL_PANE_WIDE_WIDTH = 720;
+const DETAIL_PANE_MIN_WIDTH = 360;
+const DETAIL_PANE_MAX_WIDTH = 960;
+
+interface SavedScreenState {
+  initialized: boolean;
+  hasCustomViewMode: boolean;
+  selectedProjectId: string | null;
+  selectedTaskKey: string | null;
+  viewMode: "board" | "list";
+  groupBy: "status" | "stage";
+  searchQuery: string;
+  activeOnly: boolean;
+  needsYou: boolean;
+  priorityFilter: TaskPriority | null;
+  labelFilter: string | null;
+  sortBy: TaskSort;
+  detailPaneWidth: number;
+}
+
+const savedScreenState: SavedScreenState = {
+  initialized: false,
+  hasCustomViewMode: false,
+  selectedProjectId: null,
+  selectedTaskKey: null,
+  viewMode: "board",
+  groupBy: "status",
+  searchQuery: "",
+  activeOnly: false,
+  needsYou: false,
+  priorityFilter: null,
+  labelFilter: null,
+  sortBy: "manual",
+  detailPaneWidth: DETAIL_PANE_DEFAULT_WIDTH,
+};
 
 function TasksBoardAndListShell({
   theme,
@@ -108,19 +150,32 @@ function TasksBoardAndListShell({
     setProjectId(id);
     if (main) rememberProject(main.hostId, id);
   }
-
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(
-    initialTaskKey ?? null,
+    () => initialTaskKey ?? savedScreenState.selectedTaskKey,
   );
-  const [viewMode, setViewMode] = useState<"board" | "list">("board");
-  const [groupBy, setGroupBy] = useState<"status" | "stage">("status");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeOnly, setActiveOnly] = useState(false);
-  const [needsYou, setNeedsYou] = useState(false);
+  const [viewMode, setViewMode] = useState<"board" | "list">(
+    () => savedScreenState.viewMode,
+  );
+  const [groupBy, setGroupBy] = useState<"status" | "stage">(
+    () => savedScreenState.groupBy,
+  );
+  const [searchQuery, setSearchQuery] = useState(
+    () => savedScreenState.searchQuery,
+  );
+  const [activeOnly, setActiveOnly] = useState(
+    () => savedScreenState.activeOnly,
+  );
+  const [needsYou, setNeedsYou] = useState(() => savedScreenState.needsYou);
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | null>(
-    null,
+    () => savedScreenState.priorityFilter,
   );
-  const [sortBy, setSortBy] = useState<TaskSort>("manual");
+  const [labelFilter, setLabelFilter] = useState<string | null>(
+    () => savedScreenState.labelFilter,
+  );
+  const [sortBy, setSortBy] = useState<TaskSort>(() => savedScreenState.sortBy);
+  const [detailPaneWidth, setDetailPaneWidth] = useState<number>(
+    () => savedScreenState.detailPaneWidth,
+  );
   const [collapsedStatuses, setCollapsedStatuses] = useState<Set<string>>(
     new Set(),
   );
@@ -135,17 +190,46 @@ function TasksBoardAndListShell({
   const [seeding, setSeeding] = useState(false);
 
   useEffect(() => {
-    if (settings.status === "ready") {
+    savedScreenState.initialized = true;
+    savedScreenState.selectedTaskKey = selectedTaskKey;
+    savedScreenState.viewMode = viewMode;
+    savedScreenState.groupBy = groupBy;
+    savedScreenState.searchQuery = searchQuery;
+    savedScreenState.activeOnly = activeOnly;
+    savedScreenState.needsYou = needsYou;
+    savedScreenState.priorityFilter = priorityFilter;
+    savedScreenState.labelFilter = labelFilter;
+    savedScreenState.sortBy = sortBy;
+    savedScreenState.detailPaneWidth = detailPaneWidth;
+  }, [
+    selectedTaskKey,
+    viewMode,
+    groupBy,
+    searchQuery,
+    activeOnly,
+    needsYou,
+    priorityFilter,
+    labelFilter,
+    sortBy,
+    detailPaneWidth,
+  ]);
+
+  useEffect(() => {
+    if (settings.status === "ready" && !savedScreenState.hasCustomViewMode) {
       setViewMode(settings.values.defaultView);
     }
   }, [settings.status]);
 
   useEffect(() => {
-    if (initialTaskKey !== undefined) {
-      setSelectedTaskKey(initialTaskKey || null);
+    if (initialTaskKey) {
+      setSelectedTaskKey(initialTaskKey);
     }
   }, [initialTaskKey]);
 
+  useEffect(() => {
+    if (!selectedTaskKey || newTaskOpen || manageOpen) return;
+    return subscribeEscapeKey(() => setSelectedTaskKey(null));
+  }, [selectedTaskKey, newTaskOpen, manageOpen]);
   const projectsQuery = useQuery({
     queryKey: ["tasks", "projects"],
     queryFn: () => listProjects({}),
@@ -175,9 +259,14 @@ function TasksBoardAndListShell({
     [summaries],
   );
 
-  // Auto-select tracker project linked to workspace's Paseo project
+  // Auto-select tracker project linked to workspace's Paseo project on first open
   useEffect(() => {
-    if (!selectedProjectId && linkedPaseoProjectId && projects.length > 0) {
+    if (
+      !savedScreenState.initialized &&
+      !selectedProjectId &&
+      linkedPaseoProjectId &&
+      projects.length > 0
+    ) {
       const match = projects.find(
         (p) => p.linkedBbProjectId === linkedPaseoProjectId,
       );
@@ -194,6 +283,7 @@ function TasksBoardAndListShell({
       selectedProjectId,
       activeOnly,
       priorityFilter,
+      labelFilter,
       searchQuery,
       sortBy,
     ],
@@ -203,12 +293,14 @@ function TasksBoardAndListShell({
           ? {
               needsYou: true,
               ...(priorityFilter ? { priorities: [priorityFilter] } : {}),
+              ...(labelFilter ? { labelIds: [labelFilter] } : {}),
               ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
               limit: TASKS_PAGE_MAX_LIMIT,
             }
           : {
               ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
               ...(priorityFilter ? { priorities: [priorityFilter] } : {}),
+              ...(labelFilter ? { labelIds: [labelFilter] } : {}),
               activeOnly,
               parentTaskId: null,
               ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
@@ -265,6 +357,26 @@ function TasksBoardAndListShell({
     () => new Map(projects.map((p) => [p.id, p])),
     [projects],
   );
+  const availableLabels = useMemo(() => {
+    const all = Array.from(labelById.values());
+    if (selectedProjectId && !needsYou) {
+      return all.filter((l) => l.projectId === selectedProjectId);
+    }
+    return all;
+  }, [labelById, selectedProjectId, needsYou]);
+  const activeLabel = labelFilter ? labelById.get(labelFilter) ?? null : null;
+
+  useEffect(() => {
+    if (!labelFilter) return;
+    if (allLabelsQuery.isLoading) return;
+    const match = labelById.get(labelFilter);
+    if (
+      !match ||
+      (selectedProjectId && !needsYou && match.projectId !== selectedProjectId)
+    ) {
+      setLabelFilter(null);
+    }
+  }, [labelFilter, labelById, allLabelsQuery.isLoading, selectedProjectId, needsYou]);
   const currentProject =
     selectedProjectId && !needsYou
       ? projectById.get(selectedProjectId) ?? null
@@ -1226,7 +1338,10 @@ function TasksBoardAndListShell({
               >
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setViewMode("board")}
+                  onPress={() => {
+                    savedScreenState.hasCustomViewMode = true;
+                    setViewMode("board");
+                  }}
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 4,
@@ -1249,7 +1364,10 @@ function TasksBoardAndListShell({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setViewMode("list")}
+                  onPress={() => {
+                    savedScreenState.hasCustomViewMode = true;
+                    setViewMode("list");
+                  }}
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 4,
@@ -1573,6 +1691,64 @@ function TasksBoardAndListShell({
                 </Text>
               </MenuButton>
 
+              <MenuButton
+                accessibilityLabel={t("toolbar.filterByLabel")}
+                items={() => [
+                  {
+                    key: "all",
+                    label: t("toolbar.allLabels"),
+                    selected: labelFilter === null,
+                    onSelect: () => setLabelFilter(null),
+                  },
+                  ...availableLabels.map((l) => {
+                    const proj = projectById.get(l.projectId);
+                    const showPrefix = !selectedProjectId && proj;
+                    return {
+                      key: l.id,
+                      label: showPrefix ? `${proj.prefix} · ${l.name}` : l.name,
+                      icon: <ProjectDot color={l.color} size={8} />,
+                      selected: labelFilter === l.id,
+                      onSelect: () => setLabelFilter(l.id),
+                    };
+                  }),
+                  {
+                    key: "__manage_labels__",
+                    label: t("toolbar.manageLabels"),
+                    icon: (
+                      <Icon
+                        name="Settings"
+                        size={12}
+                        color={theme.colors.foregroundMuted}
+                      />
+                    ),
+                    onSelect: () => {
+                      setManageTab("projects");
+                      setManageOpen(true);
+                    },
+                  },
+                ]}
+                style={toolbarMenuStyle}
+              >
+                {activeLabel ? (
+                  <ProjectDot color={activeLabel.color} size={8} />
+                ) : (
+                  <Icon
+                    name="Tag"
+                    size={12}
+                    color={theme.colors.foregroundMuted}
+                  />
+                )}
+                <Text
+                  style={{
+                    color: theme.colors.foreground,
+                    fontSize: 11,
+                    fontWeight: activeLabel ? "700" : "500",
+                  }}
+                >
+                  {activeLabel ? activeLabel.name : t("toolbar.label")}
+                </Text>
+              </MenuButton>
+
               {needsYou ? null : (
                 <MenuButton
                   accessibilityLabel={t("toolbar.sortTasks")}
@@ -1688,7 +1864,18 @@ function TasksBoardAndListShell({
         ) : (
           /* Board or List + Optional Split Detail Pane */
           <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
+            <View
+              style={{ flex: 1, minWidth: 0 }}
+              {...(Platform.OS === "web" && !compact && selectedTaskKey
+                ? ({
+                    onClick: (event: { target?: unknown }) => {
+                      if (!drag && !isInteractiveWebTarget(event.target)) {
+                        setSelectedTaskKey(null);
+                      }
+                    },
+                  } as Record<string, unknown>)
+                : {})}
+            >
               {viewMode === "board" && !needsYou ? (
                 <ScrollView
                   horizontal
@@ -2304,25 +2491,68 @@ function TasksBoardAndListShell({
             {!compact && selectedTaskKey ? (
               <View
                 style={{
-                  width: 420,
+                  width: detailPaneWidth,
+                  flexDirection: "row",
                   borderLeftWidth: 1,
                   borderLeftColor: theme.colors.border,
                   backgroundColor: theme.colors.surface0,
                 }}
               >
-                <TaskDetailView
-                  taskKey={selectedTaskKey}
-                  theme={theme}
-                  compact={false}
-                  onSelectTaskKey={setSelectedTaskKey}
-                  onClose={() => setSelectedTaskKey(null)}
-                  onOpenManagePresets={() => {
-                    setManageTab("presets");
-                    setManageOpen(true);
-                  }}
-                  openAgent={openAgent}
-                  openWorkspace={openWorkspace}
-                />
+                {Platform.OS === "web" ? (
+                  <View
+                    style={
+                      {
+                        width: 6,
+                        marginLeft: -3,
+                        zIndex: 10,
+                        cursor: "col-resize",
+                      } as unknown as Record<string, unknown>
+                    }
+                    {...({
+                      onMouseDown: (event: {
+                        clientX: number;
+                        preventDefault?: () => void;
+                      }) => {
+                        event.preventDefault?.();
+                        const startX = event.clientX;
+                        const startWidth = detailPaneWidth;
+                        startHorizontalDrag((clientX) => {
+                          const next = Math.max(
+                            DETAIL_PANE_MIN_WIDTH,
+                            Math.min(
+                              DETAIL_PANE_MAX_WIDTH,
+                              startWidth + (startX - clientX),
+                            ),
+                          );
+                          setDetailPaneWidth(next);
+                        });
+                      },
+                    } as Record<string, unknown>)}
+                  />
+                ) : null}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <TaskDetailView
+                    taskKey={selectedTaskKey}
+                    theme={theme}
+                    compact={false}
+                    wide={detailPaneWidth >= DETAIL_PANE_WIDE_WIDTH - 20}
+                    onToggleWide={() =>
+                      setDetailPaneWidth((w) =>
+                        w >= DETAIL_PANE_WIDE_WIDTH - 20
+                          ? DETAIL_PANE_DEFAULT_WIDTH
+                          : DETAIL_PANE_WIDE_WIDTH,
+                      )
+                    }
+                    onSelectTaskKey={setSelectedTaskKey}
+                    onClose={() => setSelectedTaskKey(null)}
+                    onOpenManagePresets={() => {
+                      setManageTab("presets");
+                      setManageOpen(true);
+                    }}
+                    openAgent={openAgent}
+                    openWorkspace={openWorkspace}
+                  />
+                </View>
               </View>
             ) : null}
           </View>
